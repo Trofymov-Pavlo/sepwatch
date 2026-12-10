@@ -62,6 +62,21 @@ FIX_XY = {k: _xy(*v) for k, v in FIXES.items()}
 APT_XY = {k: (*_xy(v[0], v[1]), v[2]) for k, v in AIRPORTS.items()}
 
 
+def _on_the_way(
+    rng: np.random.Generator, a: tuple[float, float], b: tuple[float, float], min_dist: float = 0.0
+) -> tuple[float, float] | None:
+    """A random fix whose detour between a and b stays small (< 15 % longer), like an airway."""
+    direct = math.hypot(b[0] - a[0], b[1] - a[1])
+    ok = [
+        f
+        for f in FIX_XY.values()
+        if math.hypot(f[0] - a[0], f[1] - a[1]) > min_dist
+        and math.hypot(f[0] - a[0], f[1] - a[1]) + math.hypot(b[0] - f[0], b[1] - f[1])
+        < 1.15 * direct
+    ]
+    return ok[int(rng.integers(len(ok)))] if ok else None
+
+
 @dataclass
 class Plan:
     """What an aircraft wants to do."""
@@ -191,22 +206,20 @@ class Generator:
         a, b = self._edge_point(), self._edge_point()
         while math.hypot(b[0] - a[0], b[1] - a[1]) < 150_000:
             b = self._edge_point()
-        fixes = list(FIX_XY.values())
-        via = fixes[int(self.rng.integers(len(fixes)))]
-        hdg = math.atan2(via[0] - a[0], via[1] - a[1])
+        via = _on_the_way(self.rng, a, b)
+        wps = [via, b] if via is not None else [b]
+        hdg = math.atan2(wps[0][0] - a[0], wps[0][1] - a[1])
         alt = self._semicircular_level(math.atan2(b[0] - a[0], b[1] - a[1]), self.rng)
         spd = float(self.rng.uniform(215, 250))
-        return Plan(
-            self._icao(), self._callsign(), spawn_t, (a[0], a[1], alt), hdg, spd, [via, b], alt
-        )
+        return Plan(self._icao(), self._callsign(), spawn_t, (a[0], a[1], alt), hdg, spd, wps, alt)
 
     def departure(self, spawn_t: float) -> Plan:
         apt = str(self.rng.choice(list(APT_XY)))
         ax, ay, elev = APT_XY[apt]
         exit_ = self._edge_point()
-        fixes = [f for f in FIX_XY.values() if math.hypot(f[0] - ax, f[1] - ay) > 30_000]
-        via = fixes[int(self.rng.integers(len(fixes)))]
-        hdg = math.atan2(via[0] - ax, via[1] - ay)
+        via = _on_the_way(self.rng, (ax, ay), exit_, min_dist=30_000)
+        wps = [via, exit_] if via is not None else [exit_]
+        hdg = math.atan2(wps[0][0] - ax, wps[0][1] - ay)
         alt = self._semicircular_level(math.atan2(exit_[0] - ax, exit_[1] - ay), self.rng)
         alt = min(alt, float(self.rng.choice([250, 270, 290, 310, 330])) * 100 * M_PER_FT)
         start = (ax + 3000 * math.sin(hdg), ay + 3000 * math.cos(hdg), elev + 300)
@@ -217,7 +230,7 @@ class Generator:
             start,
             hdg,
             230.0,
-            [via, exit_],
+            wps,
             alt,
             climb_rate=float(self.rng.uniform(9, 15)),
             kind="departure",

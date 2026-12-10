@@ -23,6 +23,7 @@ web/dist/
 **/data/processed/
 **/mlruns/
 models/**/*.txt
+!models/gbm/*.txt
 models/**/*.pt
 models/**/*.onnx
 

@@ -107,5 +107,58 @@ def simulate(
     log.info("synthetic traffic written", extra={"path": str(path)})
 
 
+ml = typer.Typer(no_args_is_help=True, help="Machine learning pipeline (SW-090..SW-097)")
+app.add_typer(ml, name="ml")
+
+
+@ml.command("build-dataset")
+def ml_build_dataset(
+    days: Annotated[list[Path], typer.Argument(help="Directories, one per day of recordings")],
+    out: Annotated[Path, typer.Option()] = Path("data/processed/dataset.parquet"),
+) -> None:
+    """Build the trajectory dataset (features + residual targets)."""
+    from sepwatch.ml.dataset import build
+
+    setup_logging()
+    df = build(days, out)
+    log.info("dataset written", extra={"rows": df.height, "path": str(out)})
+
+
+@ml.command("train")
+def ml_train(
+    train_days: Annotated[str, typer.Option(help="Comma separated day names")],
+    val_days: Annotated[str, typer.Option(help="Comma separated day names")],
+    dataset: Annotated[Path, typer.Option()] = Path("data/processed/dataset.parquet"),
+    out: Annotated[Path, typer.Option()] = Path("../models/gbm"),
+) -> None:
+    """Train the LightGBM residual model."""
+    import polars as pl
+
+    from sepwatch.ml.gbm import train
+
+    setup_logging()
+    df = pl.read_parquet(dataset)
+    tr = df.filter(pl.col("day").is_in(train_days.split(",")))
+    va = df.filter(pl.col("day").is_in(val_days.split(",")))
+    if set(train_days.split(",")) & set(val_days.split(",")):
+        raise typer.BadParameter("train and validation days must be disjoint")
+    train(tr, va, out)
+
+
+@ml.command("evaluate")
+def ml_evaluate(
+    test_days: Annotated[list[Path], typer.Argument(help="Test day directories")],
+    dataset: Annotated[Path, typer.Option()] = Path("data/processed/dataset.parquet"),
+    model: Annotated[Path, typer.Option()] = Path("../models/gbm"),
+    out: Annotated[Path, typer.Option()] = Path("../docs/evaluation.json"),
+) -> None:
+    """Trajectory and conflict-level evaluation of CV, CTRV and GBM."""
+    from sepwatch.ml.evaluate import evaluate
+
+    setup_logging()
+    evaluate(test_days, dataset, model, out)
+    log.info("evaluation written", extra={"path": str(out)})
+
+
 if __name__ == "__main__":
     app()
