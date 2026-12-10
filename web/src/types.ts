@@ -1,0 +1,79 @@
+// Mirrors backend/src/sepwatch/snapshot.py (schema_version 1)
+
+export type AlertLevel = 'stca' | 'mtcd'
+export type AlertStatus = 'new' | 'ongoing' | 'acknowledged' | 'resolved'
+
+export interface Track {
+  id: string
+  cs: string | null
+  lat: number
+  lon: number
+  fl: number
+  gs: number // knots
+  hdg: number // degrees true
+  vr: number // ft/min
+  phase: 'climb' | 'descent' | 'cruise' | 'level_low'
+  status: 'confirmed' | 'coasting'
+  trail: [number, number][] // [lon, lat]
+  lead: [number, number][] // predicted [lon, lat] at 1, 2, 5 min
+}
+
+export interface Alert {
+  id: number
+  a: string
+  b: string
+  cs_a: string | null
+  cs_b: string | null
+  level: AlertLevel
+  max_level: AlertLevel
+  status: AlertStatus
+  t_los: number
+  t_cpa: number
+  d_h_min_nm: number
+  d_v_cpa_ft: number
+  d_h_now_nm: number
+  d_v_now_ft: number
+  cpa_a: [number, number, number] // lon, lat, FL
+  cpa_b: [number, number, number]
+  probability: number | null
+  first_seen: number
+  last_seen: number
+  outcome: string | null
+  observed_min_h_nm: number | null
+}
+
+export interface Stats {
+  cycle: number
+  reports: number
+  tracks: number
+  timings_ms: Record<string, number>
+  outcomes: Record<string, number>
+  rejections: Record<string, number>
+  credits_left?: number
+}
+
+export interface Snapshot {
+  schema_version: number
+  t: number
+  mode: 'live' | 'replay'
+  predictor: string
+  tracks: Track[]
+  alerts: Alert[]
+  stats: Stats
+}
+
+export interface ReplayInfo {
+  name: string
+  start: number
+  end: number
+  current: number
+  speed: number
+  paused: boolean
+}
+
+export interface Filters {
+  flMin: number
+  flMax: number
+  search: string
+  leaderMin: 1 | 2 | 5
+}

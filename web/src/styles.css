@@ -1,0 +1,317 @@
+:root {
+  --bg: #0b1418;
+  --panel: #0f1d23;
+  --line: #1e3440;
+  --text: #cfe3e8;
+  --muted: #6f8b95;
+  --green: #3ddc97;
+  --orange: #ffaa00;
+  --red: #ff3b30;
+  font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  font-size: 13px;
+  color: var(--text);
+  background: var(--bg);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  height: 100%;
+}
+
+button,
+select,
+input {
+  font: inherit;
+  color: var(--text);
+  background: #13262e;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 2px 8px;
+}
+
+button {
+  cursor: pointer;
+}
+
+button:hover {
+  border-color: var(--green);
+}
+
+.app {
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  height: 100%;
+}
+
+.topbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--line);
+  background: var(--panel);
+}
+
+.brand {
+  font-weight: 700;
+  font-size: 15px;
+  letter-spacing: 0.04em;
+}
+
+.brand .logo {
+  color: var(--green);
+}
+
+.brand .sub {
+  font-weight: 400;
+  font-size: 12px;
+  color: var(--muted);
+  margin-left: 10px;
+}
+
+.kpis {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+}
+
+.conn.open {
+  color: var(--green);
+}
+
+.conn.closed {
+  color: var(--red);
+}
+
+.badge {
+  border: 1px solid var(--green);
+  color: var(--green);
+  padding: 0 6px;
+  border-radius: 3px;
+  font-size: 11px;
+}
+
+.clock {
+  font-weight: 700;
+}
+
+.pred select {
+  margin-left: 6px;
+}
+
+main {
+  display: grid;
+  grid-template-columns: 1fr 340px;
+  min-height: 0;
+}
+
+.map {
+  position: relative;
+  min-height: 0;
+}
+
+.overlay {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #3a1210;
+  border: 1px solid var(--red);
+  padding: 6px 12px;
+  border-radius: 4px;
+}
+
+.disclaimer {
+  position: absolute;
+  left: 10px;
+  bottom: 8px;
+  color: var(--muted);
+  font-size: 11px;
+  pointer-events: none;
+}
+
+aside {
+  border-left: 1px solid var(--line);
+  background: var(--panel);
+  overflow-y: auto;
+}
+
+.panel {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.panel h2 {
+  margin: 0 0 8px;
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+  display: flex;
+  justify-content: space-between;
+}
+
+.count {
+  color: var(--text);
+}
+
+.empty {
+  color: var(--muted);
+  margin: 4px 0;
+}
+
+.alerts ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.alert {
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--orange);
+  border-radius: 4px;
+  padding: 6px 8px;
+  margin-bottom: 6px;
+  cursor: pointer;
+}
+
+.alert.stca {
+  border-left-color: var(--red);
+}
+
+.alert.stca.new,
+.alert.stca.ongoing {
+  animation: pulse 0.8s infinite alternate;
+}
+
+.alert.resolved {
+  opacity: 0.45;
+  animation: none;
+}
+
+.alert.selected {
+  border-color: var(--text);
+}
+
+@keyframes pulse {
+  from {
+    background: transparent;
+  }
+  to {
+    background: #3a1210;
+  }
+}
+
+.row1,
+.row2 {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.row2 {
+  margin-top: 3px;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.row2 button {
+  margin-left: auto;
+  font-size: 11px;
+  padding: 0 6px;
+}
+
+.acked {
+  margin-left: auto;
+  color: var(--green);
+}
+
+.lvl {
+  font-weight: 700;
+  font-size: 11px;
+}
+
+.stca .lvl {
+  color: var(--red);
+}
+
+.mtcd .lvl {
+  color: var(--orange);
+}
+
+.pair {
+  flex: 1;
+}
+
+.tlos {
+  font-weight: 700;
+}
+
+.track dl {
+  display: grid;
+  grid-template-columns: 110px 1fr;
+  margin: 0;
+  row-gap: 3px;
+}
+
+.track dt {
+  color: var(--muted);
+}
+
+.track dd {
+  margin: 0;
+}
+
+.track h2 button {
+  padding: 0 6px;
+}
+
+.filters label {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 6px;
+}
+
+.filters input,
+.filters select {
+  width: 130px;
+}
+
+.replay {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 14px;
+  border-top: 1px solid var(--line);
+  background: var(--panel);
+}
+
+.replay input[type='range'] {
+  flex: 1;
+  accent-color: var(--green);
+}
+
+.replay .speeds {
+  display: flex;
+  gap: 4px;
+}
+
+.replay .on {
+  border-color: var(--green);
+  color: var(--green);
+}
+
+.replay .play {
+  width: 40px;
+}
+
+.muted {
+  color: var(--muted);
+}
