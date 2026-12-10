@@ -49,7 +49,9 @@ def read_dir(path: Path) -> pl.DataFrame:
     files = sorted(path.rglob("*.parquet")) if path.is_dir() else [path]
     if not files:
         raise FileNotFoundError(f"no parquet files under {path}")
-    return pl.concat([pl.read_parquet(f).select(list(SCHEMA)).cast(pl.Schema(SCHEMA)) for f in files])
+    return pl.concat(
+        [pl.read_parquet(f).select(list(SCHEMA)).cast(pl.Schema(SCHEMA)) for f in files]
+    )
 
 
 def write_batches(batches: list[Batch], path: Path) -> None:
