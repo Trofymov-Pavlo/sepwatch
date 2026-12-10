@@ -1,0 +1,26 @@
+# Démo complète en mode replay, sans compte OpenSky : docker compose up --build
+# puis http://localhost:8080
+services:
+  backend:
+    build: ./backend
+    environment:
+      SEPWATCH_MODE: ${SEPWATCH_MODE:-replay}
+      SEPWATCH_OPENSKY_CLIENT_ID: ${SEPWATCH_OPENSKY_CLIENT_ID:-}
+      SEPWATCH_OPENSKY_CLIENT_SECRET: ${SEPWATCH_OPENSKY_CLIENT_SECRET:-}
+      SEPWATCH_PREDICTOR: ${SEPWATCH_PREDICTOR:-ctrv}
+    volumes:
+      - ./models:/app/models:ro
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 10s
+      retries: 5
+    restart: unless-stopped
+
+  web:
+    build: ./web
+    ports:
+      - "8080:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
