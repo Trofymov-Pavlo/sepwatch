@@ -29,6 +29,10 @@ INF = np.inf
 class DetectorParams:
     sep_h_nm: float = 5.0
     sep_v_ft: float = 1000.0
+    # Adjacent flight levels are exactly 1000 ft apart and baro altitude is reported in 25 ft
+    # steps, so a strict "< 1000 ft" test would alert on every legal level crossing. Like
+    # operational STCA systems we use a slightly lower effective vertical threshold.
+    vertical_tolerance_ft: float = 200.0
     stca_horizon_s: float = 120.0
     mtcd_horizon_s: float = 600.0
 
@@ -38,7 +42,7 @@ class DetectorParams:
 
     @property
     def sep_v_m(self) -> float:
-        return float(ft_to_m(self.sep_v_ft))
+        return float(ft_to_m(self.sep_v_ft - self.vertical_tolerance_ft))
 
 
 @dataclass(frozen=True)

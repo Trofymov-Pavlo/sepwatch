@@ -16,6 +16,7 @@ from sepwatch.prediction.base import TrajectoryBatch
 
 NM = M_PER_NM
 FT1000 = float(ft_to_m(1000))
+V_EFF = float(ft_to_m(800))  # 1000 ft minus the 200 ft tolerance
 TIMES = np.arange(0.0, 601.0, 10.0)
 
 
@@ -76,8 +77,8 @@ def test_crossing_while_climbing() -> None:
     b = straight((0, -100 * 200, 9000 - 100 * 10), (0, 200, 10))
     c = det.detect(batch(a, b))
     assert len(c) == 1
-    # vertical limits LoS start: |dz| < 1000 ft from t = 100 - 30.48 s
-    assert c[0].t_los == pytest.approx(100 - FT1000 / 10, abs=0.5)
+    # vertical limits LoS start: |dz| < 800 ft (effective threshold)
+    assert c[0].t_los == pytest.approx(100 - V_EFF / 10, abs=0.5)
 
 
 def test_climb_through_after_crossing_no_conflict() -> None:
@@ -135,7 +136,7 @@ def test_prefilter_matches_brute_force() -> None:
             for j in range(i + 1, n):
                 dh = np.hypot(*(fp[i, :, :2] - fp[j, :, :2]).T)
                 dz = np.abs(fp[i, :, 2] - fp[j, :, 2])
-                if np.any((dh < 5 * NM - 50) & (dz < FT1000)):
+                if np.any((dh < 5 * NM - 50) & (dz < V_EFF - 1)):
                     brute.add((f"{i:02d}", f"{j:02d}"))
         assert brute <= fast
 
