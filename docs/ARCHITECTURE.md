@@ -325,7 +325,19 @@ skysoft/                      (dépôt « sepwatch »)
 
 ---
 
-## 9. Hors périmètre (assumé)
+## 9. Écarts entre le plan et l'implémentation
+
+| Sujet | Plan initial | Implémentation | Raison |
+|-------|-------------|----------------|--------|
+| Cycle de vie des pistes | COASTING après 20 s, DROPPED après 60 s | 30 s / 90 s | En live, les appels OpenSky peuvent être espacés de ~22 s la nuit |
+| Séparation verticale | < 1000 ft | < 800 ft (1000 ft moins une tolérance de 200 ft) | Les niveaux adjacents sont espacés de 1000 ft pile et l'altitude est arrondie à 25 ft : un test strict alertait à chaque croisement légal |
+| Modèle GBM | Un modèle par horizon et par axe | Un modèle par axe, l'horizon est une feature, cible = résidu / horizon | 3 modèles au lieu de 30, interpolation naturelle entre horizons, tous les horizons pèsent pareil |
+| Stockage | TimescaleDB | Parquet (enregistreur, replay, ML) ; historique des alertes en mémoire | TimescaleDB reporté (SW-061) : rien ne l'exige encore pour la démo |
+| Données de démo | Extrait réel OpenSky | Simulateur de trafic suisse (`sepwatch simulate`) avec déconfliction façon ATC et conflits injectés | Pas encore de données réelles enregistrées |
+
+---
+
+## 10. Hors périmètre (assumé)
 - Tout usage opérationnel ou certifié (pas de conformité ED-109/DO-278, pas d'exigences SWAL).
 - Fusion multi-capteurs (radar primaire ou secondaire) : uniquement de l'ADS-B.
 - Résolution de conflits (proposer des manœuvres) : c'est une piste d'extension, pas l'objectif.

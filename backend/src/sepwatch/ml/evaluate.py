@@ -164,4 +164,90 @@ def evaluate(test_days: list[Path], dataset: Path, model_dir: Path, out: Path) -
     }
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(result, indent=2))
+    (out.parent / "EVALUATION.md").write_text(render_markdown(result))
     return result
+
+
+def _pct(new: float, old: float) -> str:
+    return f"{(new - old) / old * 100:+.0f} %"
+
+
+def render_markdown(result: dict[str, Any]) -> str:
+    """docs/EVALUATION.md, generated from evaluation.json (SW-097)."""
+    c = {r["predictor"]: r for r in result["conflicts"]}
+    lines = [
+        "# Évaluation",
+        "",
+        "> Fichier généré par `sepwatch ml evaluate` : ne pas modifier à la main.",
+        "",
+        f"Jours de test : {', '.join(result['test_days'])}.",
+        "",
+        "## Niveau conflits (rejeu complet du pipeline)",
+        "",
+        "Vérité terrain : pertes de séparation réellement observées entre les pistes "
+        "(< 5 NM et < 800 ft, soit 1000 ft moins la tolérance).",
+        "",
+        "| Prédicteur | Alertes | Précision | Rappel | Fausses alertes / h "
+        "| Anticipation médiane |",
+        "|---|---|---|---|---|---|",
+    ]
+    for r in result["conflicts"]:
+        lead = "n/a" if r["median_lead_s"] is None else f"{r['median_lead_s']:.0f} s"
+        lines.append(
+            f"| {r['predictor'].upper()} | {r['alerts']} | {r['precision']:.2f} | "
+            f"{r['recall']:.2f} | {r['false_alerts_per_h']} | {lead} |"
+        )
+    if "cv" in c and "gbm" in c:
+        lines += [
+            "",
+            "**GBM vs CV : fausses alertes "
+            f"{_pct(c['gbm']['false_alerts_per_h'], c['cv']['false_alerts_per_h'])}"
+            f", rappel {c['gbm']['recall']:.2f} contre {c['cv']['recall']:.2f}.**",
+        ]
+    lines += [
+        "",
+        "## Erreur de trajectoire horizontale (m)",
+        "",
+        "| Horizon | CV moy. | CTRV moy. | GBM moy. | GBM vs CV | CV p95 | GBM p95 |",
+        "|---|---|---|---|---|---|---|",
+    ]
+    for r in result["trajectory"]:
+        lines.append(
+            f"| {r['h']:.0f} s | {r['cv_mean']:.0f} | {r['ctrv_mean']:.0f} | {r['gbm_mean']:.0f} | "
+            f"{_pct(r['gbm_mean'], r['cv_mean'])} | {r['cv_p95']:.0f} | {r['gbm_p95']:.0f} |"
+        )
+    lines += [
+        "",
+        "## Pendant les manœuvres (virage > 0,5 °/s ou |vz| > 2,5 m/s)",
+        "",
+        "| Horizon | Échantillons | CV moy. | CTRV moy. | GBM moy. | GBM vs CV |",
+        "|---|---|---|---|---|---|",
+    ]
+    for r in result["trajectory_manoeuvring"]:
+        lines.append(
+            f"| {r['h']:.0f} s | {r['n']} | {r['cv_mean']:.0f} | {r['ctrv_mean']:.0f} | "
+            f"{r['gbm_mean']:.0f} | {_pct(r['gbm_mean'], r['cv_mean'])} |"
+        )
+    lines += [
+        "",
+        "## Erreur verticale moyenne (m)",
+        "",
+        "| Horizon | CV | GBM |",
+        "|---|---|---|",
+    ]
+    for r in result["trajectory"]:
+        lines.append(f"| {r['h']:.0f} s | {r['cv_z_mean']:.0f} | {r['gbm_z_mean']:.0f} |")
+    lines += [
+        "",
+        "## Limites",
+        "",
+        "- Ces chiffres viennent du **trafic synthétique** (`sepwatch simulate`) : ils valident "
+        "la méthode et le code, pas la performance sur du trafic réel. Le modèle apprend en partie "
+        "la dynamique du simulateur (montées, mises en palier, virages aux points de route).",
+        "- Les vrais résultats viendront des données OpenSky enregistrées (`sepwatch record`), "
+        "avec exactement les mêmes commandes.",
+        "- CTRV fait plus de fausses alertes que CV : prolonger un virage en cours se trompe "
+        "souvent, car les virages du simulateur (et du réel) s'arrêtent à un cap précis.",
+        "",
+    ]
+    return "\n".join(lines)

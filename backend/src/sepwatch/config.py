@@ -62,7 +62,7 @@ class Settings(BaseSettings):
     alert_resolve_cycles: int = 3
 
     # Prediction
-    predictor: str = "ctrv"
+    predictor: str = "gbm"  # falls back to ctrv when no model is available
     model_dir: Path = Path("../models")
 
     # Storage

@@ -1,12 +1,88 @@
 # SepWatch
 
-Surveillance du trafic aérien suisse et détection de conflits (STCA / MTCD) en temps réel, sur données ADS-B réelles (OpenSky Network), avec prédiction de trajectoire par machine learning.
+[![CI](https://github.com/Trofymov-Pavlo/sepwatch/actions/workflows/ci.yml/badge.svg)](https://github.com/Trofymov-Pavlo/sepwatch/actions/workflows/ci.yml)
 
-> Projet personnel à visée pédagogique : aucun usage opérationnel.
+**Détection de conflits aériens en temps réel au-dessus de la Suisse, avec prédiction de trajectoire par machine learning.**
 
-## Documentation
-- [Architecture](docs/ARCHITECTURE.md)
-- [Backlog](docs/BACKLOG.md)
+SepWatch suit les avions à partir des données ADS-B (OpenSky Network) et prédit leurs trajectoires. Il alerte quand deux avions vont passer sous les minima de séparation (5 NM et 1000 ft), de 0 à 2 minutes à l'avance (STCA) et de 2 à 10 minutes (MTCD). Un modèle LightGBM corrige l'extrapolation linéaire et réduit les fausses alertes.
 
-## État
-En conception. Prochaine étape : socle du projet (SW-001, SW-002) et lancement de l'enregistreur OpenSky (SW-003).
+> Projet personnel à but d'apprentissage. **Aucun usage opérationnel.**
+
+![Écran radar SepWatch](docs/screenshot.jpg)
+
+## Résultats
+
+Sur des journées de test jamais vues à l'entraînement (trafic synthétique, voir les limites plus bas) :
+
+| Prédicteur | Rappel | Fausses alertes / h | Erreur moy. à 2 min | Erreur moy. à 2 min en manœuvre |
+|---|---|---|---|---|
+| Vitesse constante (CV) | 100 % | 67 | 911 m | 1360 m |
+| Virage constant (CTRV) | 100 % | 78 | 1192 m | 2405 m |
+| **LightGBM (résidus)** | **100 %** | **51 (−24 %)** | **623 m (−32 %)** | **403 m (−70 %)** |
+
+Détails, erreurs à chaque horizon et limites : [docs/EVALUATION.md](docs/EVALUATION.md).
+
+## Fonctionnement
+
+```
+OpenSky / replay ─► nettoyage ─► Kalman 3D (LV95) ─► prédiction (CV / CTRV / GBM)
+                                                          │
+          écran radar ◄─ WebSocket ◄─ alertes (hystérésis) ◄─ CPA exact par segments
+```
+
+- **Ingestion** : client OpenSky OAuth2 avec un budget de crédits quotidien et un polling adaptatif (plus fréquent en heures de pointe). Gestion des erreurs 429/5xx avec backoff.
+- **Tracking** : filtre de Kalman 3D à vitesse constante dans le plan suisse **LV95** (EPSG:2056), avec correction de la convergence des méridiens sur les caps.
+- **Prédiction** : extrapolation linéaire, virage constant, ou LightGBM. Le modèle prédit le résidu de l'extrapolation linéaire dans le repère de l'avion (le long de la route et en travers).
+- **Détection** : pré-filtre KD-tree, puis calcul **exact** de la perte de séparation entre deux échantillons (inégalité quadratique à l'horizontale, linéaire à la verticale). Aucun conflit n'est manqué entre deux pas de temps.
+- **Alertes** : confirmation sur 2 cycles et résolution sur 3, pour éviter le clignotement. Passage de MTCD à STCA dans la même alerte, acquittement, et vérité terrain calculée après coup (vraie ou fausse alerte).
+- **Replay** : le mode live et le mode replay passent par exactement le même pipeline. On peut faire une démo à toute heure et évaluer dans les conditions réelles.
+- **Interface** : React, MapLibre et deck.gl ; leader lines, étiquettes, liens de conflit, point de CPA, liste des alertes, barre de replay, choix du prédicteur à chaud.
+
+Architecture complète : [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Backlog : [docs/BACKLOG.md](docs/BACKLOG.md).
+
+## Lancer la démo
+
+**Avec Docker** (mode replay, aucun compte nécessaire) :
+
+```bash
+docker compose up --build
+# puis http://localhost:8080
+```
+
+**En développement** :
+
+```bash
+cd backend && uv sync --extra ml && uv run sepwatch serve --replay data/sample
+cd web && npm install && npm run dev        # http://localhost:5173
+```
+
+## Données réelles (OpenSky)
+
+1. Crée un client API dans ton compte OpenSky, puis copie `.env.example` en `backend/.env` et remplis-le.
+2. Enregistre le trafic (laisse tourner plusieurs jours) :
+   ```bash
+   cd backend && uv run sepwatch record        # data/raw/date=.../hour=.../*.parquet
+   ```
+3. En direct : `uv run sepwatch serve --mode live`.
+
+## Pipeline ML
+
+```bash
+cd backend
+uv run sepwatch simulate --out data/processed/sim/day1 --seed 1   # ou des journées OpenSky
+uv run sepwatch ml build-dataset data/processed/sim/day*
+uv run sepwatch ml train --train-days day1,...,day6 --val-days day7
+uv run sepwatch ml evaluate data/processed/sim/day8 data/processed/sim/day9
+```
+
+Le découpage entraînement / validation / test se fait **par jour**, pour éviter que des points d'un même vol se retrouvent des deux côtés. Les features sont calculées par **le même code** hors ligne et en ligne (testé).
+
+## Limites
+
+- Les résultats actuels viennent du **simulateur** inclus (trafic suisse plausible, déconflicté comme le ferait un contrôleur, avec des conflits injectés). Ils valident la méthode, pas la performance réelle. Les mêmes commandes s'appliqueront aux données OpenSky enregistrées.
+- Seulement de l'ADS-B : pas de plans de vol, pas de radar, couverture incomplète à basse altitude.
+- Minima uniques (5 NM / 1000 ft, avec une tolérance verticale de 200 ft) ; pas encore de minima par zone (TMA à 3 NM).
+
+## Stack
+
+Python 3.12 · FastAPI · numpy / scipy · pyproj · polars · LightGBM · React · TypeScript · MapLibre · deck.gl · Docker · GitHub Actions

@@ -69,7 +69,7 @@ def test_replay_is_deterministic(sim: Path) -> None:
 
 
 def test_cycle_latency_and_payload(sim: Path) -> None:
-    settings = Settings()
+    settings = Settings(predictor="ctrv")
     src = ReplaySource(frame_to_batches(read_dir(sim / "synthetic.parquet")), speed=0)
     p = Pipeline(settings, src)
     snaps = [p.step(b) for b in src.batches[:60]]
@@ -83,7 +83,7 @@ def test_cycle_latency_and_payload(sim: Path) -> None:
 
 
 def test_api_endpoints(sim: Path) -> None:
-    settings = Settings(replay_path=sim, replay_speed=0)
+    settings = Settings(replay_path=sim, replay_speed=0, predictor="ctrv")
     src = ReplaySource(frame_to_batches(read_dir(sim / "synthetic.parquet")), speed=0)
     app = create_app(settings, source=src, autostart=False)
     with TestClient(app) as client:
