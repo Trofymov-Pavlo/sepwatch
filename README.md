@@ -19,6 +19,9 @@ Sur des journées de test jamais vues à l'entraînement (trafic synthétique, v
 | Vitesse constante (CV) | 100 % | 67 | 911 m | 1360 m |
 | Virage constant (CTRV) | 100 % | 78 | 1192 m | 2405 m |
 | **LightGBM (résidus)** | **100 %** | **51 (−24 %)** | **623 m (−32 %)** | **403 m (−70 %)** |
+| **LightGBM + P(conflit) ≥ 0,5** | **100 %** | **20 (−70 %)** | idem | idem |
+
+Avec la probabilité de conflit, l'alerte arrive un peu plus tard : 6 min 20 s avant la perte de séparation (médiane), contre 8 min 10 s avec CV. Le seuil règle ce compromis entre fausses alertes et préavis.
 
 Détails, erreurs à chaque horizon et limites : [docs/EVALUATION.md](docs/EVALUATION.md).
 
@@ -33,6 +36,8 @@ OpenSky / replay ─► nettoyage ─► Kalman 3D (LV95) ─► prédiction (CV
 - **Ingestion** : client OpenSky OAuth2 avec un budget de crédits quotidien et un polling adaptatif (plus fréquent en heures de pointe). Gestion des erreurs 429/5xx avec backoff.
 - **Tracking** : filtre de Kalman 3D à vitesse constante dans le plan suisse **LV95** (EPSG:2056), avec correction de la convergence des méridiens sur les caps.
 - **Prédiction** : extrapolation linéaire, virage constant, ou LightGBM. Le modèle prédit le résidu de l'extrapolation linéaire dans le repère de l'avion (le long de la route et en travers).
+- **Incertitude** : des modèles quantiles (p10/p90), calibrés par une correction conforme (couverture mesurée : 79–80 % pour 80 % visés), donnent un couloir d'incertitude affiché sur l'écran.
+- **Probabilité de conflit** : Monte-Carlo sur les trajectoires incertaines (200 tirages par paire, tirages communs pour un rejeu déterministe), avec alerte au-dessus d'un seuil.
 - **Détection** : pré-filtre KD-tree, puis calcul **exact** de la perte de séparation entre deux échantillons (inégalité quadratique à l'horizontale, linéaire à la verticale). Aucun conflit n'est manqué entre deux pas de temps.
 - **Alertes** : confirmation sur 2 cycles et résolution sur 3, pour éviter le clignotement. Passage de MTCD à STCA dans la même alerte, acquittement, et vérité terrain calculée après coup (vraie ou fausse alerte).
 - **Replay** : le mode live et le mode replay passent par exactement le même pipeline. On peut faire une démo à toute heure et évaluer dans les conditions réelles.
@@ -72,8 +77,11 @@ cd backend
 uv run sepwatch simulate --out data/processed/sim/day1 --seed 1   # ou des journées OpenSky
 uv run sepwatch ml build-dataset data/processed/sim/day*
 uv run sepwatch ml train --train-days day1,...,day6 --val-days day7
+uv run sepwatch ml train-quantiles --train-days day1,...,day6 --val-days day7
 uv run sepwatch ml evaluate data/processed/sim/day8 data/processed/sim/day9
 ```
+
+`sepwatch bench` mesure la durée du cycle de 150 à 1500 avions. `docker compose --profile monitoring up` ajoute Prometheus et un tableau de bord Grafana (http://localhost:3000).
 
 Le découpage entraînement / validation / test se fait **par jour**, pour éviter que des points d'un même vol se retrouvent des deux côtés. Les features sont calculées par **le même code** hors ligne et en ligne (testé).
 
@@ -85,4 +93,4 @@ Le découpage entraînement / validation / test se fait **par jour**, pour évit
 
 ## Stack
 
-Python 3.12 · FastAPI · numpy / scipy · pyproj · polars · LightGBM · React · TypeScript · MapLibre · deck.gl · Docker · GitHub Actions
+Python 3.12 · FastAPI · numpy / scipy · pyproj · polars · LightGBM · Prometheus · React · TypeScript · MapLibre · deck.gl · Docker · GitHub Actions

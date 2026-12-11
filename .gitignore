@@ -31,3 +31,6 @@ models/**/*.onnx
 .DS_Store
 .idea/
 .vscode/
+
+# Notes personnelles (fiche d entretien, SW-113)
+docs/private/
