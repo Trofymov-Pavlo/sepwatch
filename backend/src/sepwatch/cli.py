@@ -117,7 +117,7 @@ def bench(
     import json
 
     from sepwatch.bench import report
-    from sepwatch.ml.evaluate import render_markdown
+    from sepwatch.ml.evaluate import write_reports
 
     setup_logging()
     logging.getLogger("sepwatch").setLevel(logging.WARNING)
@@ -125,7 +125,7 @@ def bench(
     (docs / "loadtest.json").write_text(json.dumps(rows, indent=2))
     ev = docs / "evaluation.json"
     if ev.exists():  # refresh the report with the new latencies
-        (docs / "EVALUATION.md").write_text(render_markdown(json.loads(ev.read_text()), rows))
+        write_reports(docs, json.loads(ev.read_text()), rows)
     for r in rows:
         log.warning("bench", extra=r)
 

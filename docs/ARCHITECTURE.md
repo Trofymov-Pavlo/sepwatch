@@ -280,12 +280,14 @@ On rejoue les journées de test avec chaque prédicteur et on compare les alerte
 ```
 skysoft/                      (dépôt « sepwatch »)
 ├── README.md                 pitch, GIF de démo, résultats, lancement rapide
+├── README.en.md              la même chose en anglais
 ├── docker-compose.yml        db, backend, frontend
 ├── .github/workflows/ci.yml
 ├── docs/
 │   ├── ARCHITECTURE.md       ce document
 │   ├── BACKLOG.md
-│   ├── EVALUATION.md         résultats ML détaillés (généré en partie)
+│   ├── EVALUATION.md         résultats ML détaillés (généré)
+│   ├── EVALUATION.en.md      la même chose en anglais (généré)
 │   └── adr/                  décisions d'architecture (ADR)
 ├── backend/
 │   ├── pyproject.toml

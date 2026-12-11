@@ -2,6 +2,8 @@
 
 [![CI](https://github.com/Trofymov-Pavlo/sepwatch/actions/workflows/ci.yml/badge.svg)](https://github.com/Trofymov-Pavlo/sepwatch/actions/workflows/ci.yml)
 
+*[English version](README.en.md)*
+
 **Détection de conflits aériens en temps réel au-dessus de la Suisse, avec prédiction de trajectoire par machine learning.**
 
 SepWatch suit les avions à partir des données ADS-B (OpenSky Network) et prédit leurs trajectoires. Il alerte quand deux avions vont passer sous les minima de séparation (5 NM et 1000 ft), de 0 à 2 minutes à l'avance (STCA) et de 2 à 10 minutes (MTCD). Un modèle LightGBM corrige l'extrapolation linéaire et réduit les fausses alertes.
@@ -25,7 +27,7 @@ Sur des journées de test jamais vues à l'entraînement (trafic synthétique, v
 
 Avec la probabilité de conflit, l'alerte arrive un peu plus tard : 6 min 20 s avant la perte de séparation (médiane), contre 8 min 10 s avec CV. Le seuil règle ce compromis entre fausses alertes et préavis.
 
-Détails, erreurs à chaque horizon et limites : [docs/EVALUATION.md](docs/EVALUATION.md).
+Détails, erreurs à chaque horizon et limites : [docs/EVALUATION.md](docs/EVALUATION.md) ([English](docs/EVALUATION.en.md)).
 
 ## Fonctionnement
 

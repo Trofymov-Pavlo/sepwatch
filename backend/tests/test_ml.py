@@ -149,3 +149,8 @@ def test_evaluate_end_to_end(dataset: pl.DataFrame, tmp_path: Path, days: list[P
     md = (tmp_path / "docs" / "EVALUATION.md").read_text()
     for section in ("probabilité de conflit", "Calibration", "Analyse des erreurs"):
         assert section in md
+    en = (tmp_path / "docs" / "EVALUATION.en.md").read_text()
+    for section in ("conflict probability", "Uncertainty calibration", "Error analysis"):
+        assert section in en
+    assert "Précision" not in en and "fausses alertes" not in en  # nothing left untranslated
+    assert en.count("|") == md.count("|")  # same tables, same numbers of cells
