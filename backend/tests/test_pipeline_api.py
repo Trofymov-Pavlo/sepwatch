@@ -112,3 +112,26 @@ def test_api_endpoints(sim: Path) -> None:
         with client.websocket_connect("/ws/traffic") as ws:
             snap = ws.receive_json()
             assert snap["schema_version"] == 1
+
+
+def test_prometheus_metrics(sim: Path) -> None:
+    from prometheus_client.parser import text_string_to_metric_families
+
+    settings = Settings(replay_path=sim, replay_speed=0, predictor="ctrv")
+    src = ReplaySource(frame_to_batches(read_dir(sim / "synthetic.parquet")), speed=0)
+    app = create_app(settings, source=src, autostart=False)
+    with TestClient(app) as client:
+        p: Pipeline = app.state.pipeline
+        for b in src.batches[:20]:
+            snap = p.step(b)
+            for hook in p.cycle_hooks:
+                hook(snap)
+        r = client.get("/metrics")
+        assert r.status_code == 200 and r.headers["content-type"].startswith("text/plain")
+        families = {f.name: f for f in text_string_to_metric_families(r.text)}  # valid format
+        assert families["sepwatch_cycles"].samples[0].value == 20
+        assert families["sepwatch_tracks"].samples[0].value > 0
+        stages = {s.labels["stage"] for s in families["sepwatch_stage_duration_seconds"].samples}
+        assert {"track", "predict", "detect", "total"} <= stages
+        count = [s for s in families["sepwatch_cycle_seconds"].samples if s.name.endswith("_count")]
+        assert count[0].value == 20

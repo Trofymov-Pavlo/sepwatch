@@ -16,7 +16,7 @@ dependencies = [
     "pydantic>=2.10",
     "pydantic-settings>=2.6",
     "typer>=0.15",
-
+    "prometheus-client>=0.21",
 ]
 
 [project.optional-dependencies]

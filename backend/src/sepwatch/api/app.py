@@ -11,8 +11,11 @@ from typing import Any, Literal
 
 from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import Response
+from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 from pydantic import BaseModel
 
+from sepwatch.api.metrics import make_registry
 from sepwatch.config import Settings, SourceMode, get_settings
 from sepwatch.geo.projection import lv95_to_wgs84
 from sepwatch.ingest.base import TrafficSource
@@ -51,6 +54,10 @@ def create_app(
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         pipeline = Pipeline(settings, source or build_source(settings))
         app.state.pipeline = pipeline
+        app.state.metrics, cycle_hist = make_registry(pipeline)
+        pipeline.cycle_hooks.append(
+            lambda snap: cycle_hist.observe(snap["stats"]["timings_ms"]["total"] / 1000.0)
+        )
         if autostart:
             pipeline.start()
         log.info("pipeline started", extra={"mode": pipeline.source.mode})
@@ -79,6 +86,10 @@ def create_app(
     async def health(request: Request) -> dict[str, Any]:
         p = pipe(request)
         return {"status": "ok", "mode": p.source.mode, "cycle": p.stats.cycle}
+
+    @app.get("/metrics", include_in_schema=False)
+    async def metrics(request: Request) -> Response:
+        return Response(generate_latest(request.app.state.metrics), media_type=CONTENT_TYPE_LATEST)
 
     @app.get("/api/stats")
     async def stats(request: Request) -> dict[str, Any]:
