@@ -245,6 +245,7 @@ export function RadarMap(p: Props) {
       getSize: 11,
       getPixelOffset: [0, -14],
       fontFamily: 'ui-monospace, Menlo, monospace',
+      characterSet: 'auto', // the default set has no '·'
     }),
     new IconLayer<DisplayTrack>({
       id: 'aircraft',
