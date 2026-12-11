@@ -6,9 +6,9 @@
 
 | État | Stories |
 |------|---------|
-| ✅ Fait | SW-001 à SW-006, SW-010 à SW-015, SW-020, SW-021, SW-030 à SW-033, SW-040 à SW-043, SW-050 à SW-055, SW-060, SW-064 à SW-066, SW-070 à SW-079, SW-080 à SW-082, SW-090, SW-093, SW-095, SW-097 à SW-100, SW-112 |
-| 🟡 Partiel | SW-016 (échantillon **synthétique**, pas encore de vraies données OpenSky) · SW-022 (aéroports dans le frontend, pas de GeoJSON partagé) · SW-092 (inférence 24 ms pour 150 avions mais 76 ms pour 500 avec les quantiles, objectif 30 ms : voir le test de charge) · SW-096 (conflits injectés par le simulateur, pas encore en décalant des vols réels) · SW-110 (README sans GIF) · SW-113 (fiche rédigée dans `docs/private/`, à relire) |
-| ⬜ À faire | SW-056, SW-061 à SW-063 (TimescaleDB : le stockage est en Parquet pour l'instant, voir ADR 005), SW-07A, SW-091, SW-094, SW-101, SW-102, SW-111, SW-114 |
+| ✅ Fait | SW-001 à SW-006, SW-010 à SW-015, SW-020, SW-021, SW-030 à SW-033, SW-040 à SW-043, SW-050 à SW-055, SW-060, SW-064 à SW-066, SW-070 à SW-077, SW-079, SW-080 à SW-082, SW-090, SW-093, SW-095, SW-097 à SW-100, SW-111, SW-112 |
+| 🟡 Partiel | SW-016 (échantillon **synthétique**, pas encore de vraies données OpenSky) · SW-022 (aéroports dans le frontend, pas de GeoJSON partagé) · SW-092 (inférence 24 ms pour 150 avions mais 76 ms pour 500 avec les quantiles, objectif 30 ms : voir le test de charge) · SW-096 (conflits injectés par le simulateur, pas encore en décalant des vols réels) · SW-078 (sélecteur de prédicteur fait, superposition de deux prédictions à faire) · SW-110 (GIF fait sur trafic synthétique, pas encore en live) · SW-113 (fiche rédigée dans `docs/private/`, à relire) |
+| ⬜ À faire | SW-056, SW-061 à SW-063 (TimescaleDB : le stockage est en Parquet pour l'instant, voir ADR 005), SW-07A, SW-091, SW-094, SW-101, SW-102, SW-114 |
 
 **Prochaine étape critique** : créer les identifiants OpenSky et lancer `sepwatch record` pour accumuler des données réelles.
 

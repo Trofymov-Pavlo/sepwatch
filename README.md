@@ -8,7 +8,9 @@ SepWatch suit les avions à partir des données ADS-B (OpenSky Network) et préd
 
 > Projet personnel à but d'apprentissage. **Aucun usage opérationnel.**
 
-![Écran radar SepWatch](docs/screenshot.jpg)
+![Démo SepWatch : une alerte apparaît, passe en STCA, puis comparaison LightGBM / vitesse constante](docs/demo.gif)
+
+*Rejeu de trafic synthétique. Au même instant, 5 alertes avec LightGBM et P(conflit) ≥ 0,5, contre 9 avec l'extrapolation linéaire. Les chiffres sur l'ensemble des journées de test sont ci-dessous.*
 
 ## Résultats
 
@@ -60,6 +62,8 @@ docker compose up --build
 cd backend && uv sync --extra ml && uv run sepwatch serve --replay data/sample
 cd web && npm install && npm run dev        # http://localhost:5173
 ```
+
+Le GIF ci-dessus se régénère avec `uv run scripts/record_demo.py` (demande Google Chrome et `npm install` dans `web/`).
 
 ## Données réelles (OpenSky)
 
