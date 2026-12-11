@@ -6,6 +6,13 @@ both aircraft move in straight lines, so the relative position is linear in time
 solve exactly, per segment, when the horizontal distance is below S (a quadratic inequality)
 and when the vertical separation is below V (a linear one). A loss of separation (LoS) is when
 both hold at the same time.
+
+Conflict probability (SW-055): when the predictor gives an uncertainty (sigma in the aircraft
+frame), each candidate pair is replayed with Monte-Carlo samples of both trajectories and the
+probability is the share of samples with a loss of separation. A sample shifts a trajectory by
+z * sigma(h) with one draw z per aircraft and axis for all horizons: prediction errors are
+strongly correlated in time (an unexpected turn keeps pushing the aircraft the same way).
+Draws are fixed at construction (common random numbers), so replays stay deterministic.
 """
 
 from __future__ import annotations
@@ -15,6 +22,7 @@ from dataclasses import dataclass
 import numpy as np
 from numpy.typing import NDArray
 from scipy.spatial import cKDTree
+from scipy.stats import norm
 
 from sepwatch.geo.units import M_PER_NM, ft_to_m, m_to_ft
 from sepwatch.models import AlertLevel
@@ -23,6 +31,8 @@ from sepwatch.prediction.base import TrajectoryBatch
 FloatArray = NDArray[np.float64]
 IntArray = NDArray[np.int64]
 INF = np.inf
+MC_CHUNK = 128  # pairs per Monte-Carlo batch
+SCREEN_CHUNK = 8192
 
 
 @dataclass(frozen=True)
@@ -35,6 +45,12 @@ class DetectorParams:
     vertical_tolerance_ft: float = 200.0
     stca_horizon_s: float = 120.0
     mtcd_horizon_s: float = 600.0
+    # Probabilistic mode: alert when P(conflict) >= threshold (None: nominal trajectory only).
+    probability_threshold: float | None = None
+    mc_samples: int = 200
+    # Monte-Carlo trajectories are compared at this step only: between the model horizons
+    # (15, 30, 60, 90 s...) the predicted tracks are straight lines anyway.
+    mc_step_s: float = 30.0
 
     @property
     def sep_h_m(self) -> float:
@@ -65,12 +81,15 @@ class ConflictCandidate:
         return (self.a, self.b)
 
 
-def candidate_pairs(pos: FloatArray, times: FloatArray, sep_h_m: float) -> IntArray:
+def candidate_pairs(
+    pos: FloatArray, times: FloatArray, sep_h_m: float, margin: FloatArray | None = None
+) -> IntArray:
     """Pairs (i, j), i < j, that come within sep_h + margin at some sample time.
 
     The margin covers what can happen between two samples: each aircraft moves at most
     vmax * dt / 2 from the nearest sample, so a pair farther than sep + vmax * dt at both ends
-    of a segment cannot violate in between.
+    of a segment cannot violate in between. An extra margin per sample time can be given
+    (uncertainty of the predicted positions).
     """
     n = pos.shape[0]
     if n < 2:
@@ -79,13 +98,14 @@ def candidate_pairs(pos: FloatArray, times: FloatArray, sep_h_m: float) -> IntAr
     step = np.linalg.norm(np.diff(pos[:, :, :2], axis=1), axis=-1)  # (N, K-1)
     vmax = float(np.max(step)) / dt if dt > 0 and step.size else 0.0
     radius = sep_h_m + vmax * dt
-    pairs: set[tuple[int, int]] = set()
+    codes = []
     for k in range(pos.shape[1]):
-        tree = cKDTree(pos[:, k, :2])
-        pairs |= tree.query_pairs(radius)
-    if not pairs:
-        return np.zeros((0, 2), dtype=np.int64)
-    return np.array(sorted(pairs), dtype=np.int64)
+        r = radius + (0.0 if margin is None else float(margin[k]))
+        ij = cKDTree(pos[:, k, :2]).query_pairs(r, output_type="ndarray")
+        codes.append(ij[:, 0].astype(np.int64) * n + ij[:, 1])
+    u = np.unique(np.concatenate(codes))
+    out: IntArray = np.stack([u // n, u % n], axis=1)
+    return out
 
 
 def _segment_los_start(
@@ -131,9 +151,101 @@ def _segment_cpa(d0: FloatArray, d1: FloatArray, dur: FloatArray) -> tuple[Float
     return s, np.hypot(p[..., 0], p[..., 1])
 
 
+def _first_los(rel: FloatArray, times: FloatArray, s_h: float, s_v: float) -> FloatArray:
+    """Earliest loss of separation (s from t0, +inf if none) for relative tracks (..., K, 3)."""
+    shape = rel.shape[:-2]
+    r = rel.reshape(-1, *rel.shape[-2:])
+    los = _segment_los_start(r[:, :-1], r[:, 1:], np.diff(times), s_h, s_v)
+    out: FloatArray = np.min(los + times[None, :-1], axis=1).reshape(shape)
+    return out
+
+
+def _sample_offsets(sigma: FloatArray, along: FloatArray, z: FloatArray) -> FloatArray:
+    """LV95 offsets (P, M, K, 3) for sigma (P, K, 3), along (P, 2) and draws z (M, 3)."""
+    d = sigma[:, None, :, :] * z[None, :, None, :]  # along, cross, vertical
+    ux, uy = along[:, 0, None, None], along[:, 1, None, None]
+    # right-hand cross-track vector is (uy, -ux)
+    dx = d[..., 0] * ux + d[..., 1] * uy
+    dy = d[..., 0] * uy - d[..., 1] * ux
+    return np.stack([dx, dy, d[..., 2]], axis=-1)
+
+
 class ConflictDetector:
-    def __init__(self, params: DetectorParams | None = None) -> None:
+    def __init__(self, params: DetectorParams | None = None, seed: int = 0) -> None:
         self.params = params or DetectorParams()
+        rng = np.random.default_rng(seed)
+        m = self.params.mc_samples
+        self._z = rng.standard_normal((2, m, 3))
+
+    def probability(
+        self, traj: TrajectoryBatch, i: IntArray, j: IntArray
+    ) -> tuple[FloatArray, FloatArray]:
+        """P(loss of separation within the MTCD horizon) for pairs (i, j), and the median
+        time of loss of separation over the samples that have one (+inf if none)."""
+        if len(i) > MC_CHUNK:  # bound the memory: (chunk, samples, times, 3) arrays
+            parts = [
+                self.probability(traj, i[c : c + MC_CHUNK], j[c : c + MC_CHUNK])
+                for c in range(0, len(i), MC_CHUNK)
+            ]
+            return np.concatenate([a for a, _ in parts]), np.concatenate([b for _, b in parts])
+        p = self.params
+        assert traj.sigma is not None and traj.along is not None
+        if len(i) == 0:
+            return np.zeros(0), np.zeros(0)
+        times = traj.horizons
+        k = np.flatnonzero(np.isclose(np.mod(times + 1e-6, p.mc_step_s), 1e-6, atol=1e-3))
+        if k[-1] != len(times) - 1:
+            k = np.append(k, len(times) - 1)
+        pos, sig = traj.pos[:, k], traj.sigma[:, k]
+        rel = (pos[j] - pos[i])[:, None]  # (P, 1, K, 3)
+        off_a = _sample_offsets(sig[i], traj.along[i], self._z[0])
+        off_b = _sample_offsets(sig[j], traj.along[j], self._z[1])
+        t = _first_los(rel + off_b - off_a, times[k], p.sep_h_m, p.sep_v_m)  # (P, M)
+        t = np.where(t <= p.mtcd_horizon_s, t, INF)
+        n_hit = np.sum(np.isfinite(t), axis=1)
+        prob = n_hit / t.shape[1]
+        t_sorted = np.sort(t, axis=1)  # hits first
+        t_med = np.where(n_hit > 0, t_sorted[np.arange(len(i)), np.maximum(n_hit - 1, 0) // 2], INF)
+        return prob, t_med
+
+    def _z_cut(self) -> float:
+        """How many relative sigmas outside the minima a pair can stay and still reach the
+        alert threshold. The Monte-Carlo draws are shared by all horizons, so the probability
+        is close to a Gaussian tail at the most critical time; 0.5 sigma of safety margin is
+        added for the 2D geometry and the max(along, cross) approximation."""
+        th = self.params.probability_threshold or 0.01
+        return float(norm.ppf(1.0 - th / 4.0)) + 0.5
+
+    def _screen(self, traj: TrajectoryBatch, pairs: IntArray) -> IntArray:
+        """Drop pairs that stay too many relative sigmas outside the minima at every time."""
+        assert traj.sigma is not None
+        if len(pairs) > SCREEN_CHUNK:
+            return np.concatenate(
+                [
+                    self._screen(traj, pairs[c : c + SCREEN_CHUNK])
+                    for c in range(0, len(pairs), SCREEN_CHUNK)
+                ]
+            )
+        i, j = pairs[:, 0], pairs[:, 1]
+        rel = traj.pos[j] - traj.pos[i]  # (P, K, 3)
+        sh = np.max(traj.sigma[..., :2], axis=-1)
+        s_h = np.sqrt(sh[i] ** 2 + sh[j] ** 2) + 1.0
+        s_v = np.sqrt(traj.sigma[i, :, 2] ** 2 + traj.sigma[j, :, 2] ** 2) + 1.0
+        # lower bounds of the distances on each segment: every point of a segment of length L
+        # is within L / 2 of one of its ends
+        dh = np.hypot(rel[..., 0], rel[..., 1])
+        dv = np.abs(rel[..., 2])
+        step = np.diff(rel, axis=1)
+        dh_min = np.minimum(dh[:, :-1], dh[:, 1:]) - np.hypot(step[..., 0], step[..., 1]) / 2
+        dv_min = np.minimum(dv[:, :-1], dv[:, 1:]) - np.abs(step[..., 2]) / 2
+        s_h_seg = np.maximum(s_h[:, :-1], s_h[:, 1:])
+        s_v_seg = np.maximum(s_v[:, :-1], s_v[:, 1:])
+        zh = (dh_min - self.params.sep_h_m) / s_h_seg
+        zv = (dv_min - self.params.sep_v_m) / s_v_seg
+        z = self._z_cut()
+        close = np.any((zh < z) & (zv < z), axis=1)
+        out: IntArray = pairs[close]
+        return out
 
     def sample_times(self, step_s: float = 10.0) -> FloatArray:
         return np.arange(0.0, self.params.mtcd_horizon_s + step_s / 2, step_s)
@@ -143,7 +255,16 @@ class ConflictDetector:
         times = traj.horizons
         if times[0] != 0.0:
             raise ValueError("trajectories must start at horizon 0 (current position)")
-        pairs = candidate_pairs(traj.pos, times, p.sep_h_m)
+        probabilistic = traj.sigma is not None and p.probability_threshold is not None
+        margin = None
+        if probabilistic and len(traj.ids):
+            assert traj.sigma is not None
+            # pairs whose nominal tracks stay farther apart can still conflict in the samples:
+            # z_cut relative sigmas of the most uncertain aircraft at each sample time
+            margin = self._z_cut() * np.sqrt(2) * np.max(traj.sigma[..., :2], axis=(0, 2))
+        pairs = candidate_pairs(traj.pos, times, p.sep_h_m, margin)
+        if probabilistic and len(pairs):
+            pairs = self._screen(traj, pairs)
         if len(pairs) == 0:
             return []
         i, j = pairs[:, 0], pairs[:, 1]
@@ -153,7 +274,18 @@ class ConflictDetector:
 
         los = _segment_los_start(d0, d1, dur, p.sep_h_m, p.sep_v_m)  # (P, K-1)
         t_los = np.min(los + times[None, :-1], axis=1)
-        keep = np.isfinite(t_los) & (t_los <= p.mtcd_horizon_s)
+        nominal = np.isfinite(t_los) & (t_los <= p.mtcd_horizon_s)
+        prob: FloatArray | None = None
+        if probabilistic:
+            assert p.probability_threshold is not None
+            prob, t_med = self.probability(traj, i, j)
+            keep = prob >= p.probability_threshold
+            t_los = np.where(nominal, t_los, t_med)  # conflict only in the samples
+        else:
+            keep = nominal
+            if traj.sigma is not None and np.any(keep):  # probability shown, not used
+                prob = np.full(len(pairs), np.nan)
+                prob[keep] = self.probability(traj, i[keep], j[keep])[0]
         if not np.any(keep):
             return []
 
@@ -184,6 +316,7 @@ class ConflictDetector:
                     d_v_now_ft=float(m_to_ft(abs(rel[r, 0, 2]))),
                     cpa_a=(float(a_pos[0]), float(a_pos[1]), float(a_pos[2])),
                     cpa_b=(float(b_pos[0]), float(b_pos[1]), float(b_pos[2])),
+                    probability=None if prob is None else float(prob[r]),
                 )
             )
         out.sort(key=lambda c: c.t_los)

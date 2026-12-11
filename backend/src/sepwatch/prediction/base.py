@@ -24,7 +24,10 @@ class TrajectoryBatch:
     t0: float
     horizons: FloatArray  # (H,)
     pos: FloatArray  # (N, H, 3)
-    sigma: FloatArray | None = None  # (N, H, 3) one-sigma uncertainty, if the model has one
+    # One-sigma uncertainty (N, H, 3), if the model has one, expressed like the ML residuals in
+    # the aircraft frame at t0: along-track, cross-track to the right, vertical.
+    sigma: FloatArray | None = None
+    along: FloatArray | None = None  # (N, 2) unit along-track vectors of that frame
 
     def __post_init__(self) -> None:
         n, h = len(self.ids), len(self.horizons)
@@ -32,6 +35,8 @@ class TrajectoryBatch:
             raise ValueError(f"pos shape {self.pos.shape} != {(n, h, 3)}")
         if self.sigma is not None and self.sigma.shape != self.pos.shape:
             raise ValueError("sigma shape must match pos")
+        if self.sigma is not None and (self.along is None or self.along.shape != (n, 2)):
+            raise ValueError("sigma needs the (N, 2) along-track unit vectors")
 
 
 class Predictor(Protocol):

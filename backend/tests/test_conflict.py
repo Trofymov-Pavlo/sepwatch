@@ -216,3 +216,97 @@ def test_acknowledge() -> None:
     assert m.acknowledge(al.id)
     assert m.update([cand()], 10)[0].status == AlertStatus.ACKNOWLEDGED
     assert not m.acknowledge(9999)
+
+
+# ---------------------------------------------------------------- conflict probability (SW-055)
+
+
+def uncertain(*trajs: np.ndarray, cross_sigma_per_s: float) -> TrajectoryBatch:
+    """Batch with a cross-track uncertainty growing linearly with the horizon."""
+    b = batch(*trajs)
+    n = len(trajs)
+    sigma = np.zeros((n, len(TIMES), 3))
+    sigma[:, :, 1] = cross_sigma_per_s * TIMES[None, :]
+    sigma[:, :, 0] = 0.5 * cross_sigma_per_s * TIMES[None, :]
+    vel = b.pos[:, 1, :2] - b.pos[:, 0, :2]
+    along = vel / np.linalg.norm(vel, axis=1, keepdims=True)
+    return TrajectoryBatch(b.ids, 0.0, TIMES, b.pos, sigma=sigma, along=along)
+
+
+PROB = ConflictDetector(DetectorParams(probability_threshold=0.5, mc_samples=400))
+
+
+def test_probability_certain_conflict_and_certain_miss() -> None:
+    a = straight((0, 0, 10_000), (230, 0, 0))
+    b = straight((40 * NM, 0, 10_000), (-230, 0, 0))
+    c = PROB.detect(uncertain(a, b, cross_sigma_per_s=0.5))
+    assert len(c) == 1 and c[0].probability == pytest.approx(1.0)
+    # same geometry 2000 ft apart vertically, no vertical uncertainty: never a conflict
+    b_high = straight((40 * NM, 0, 10_000 + 2 * FT1000), (-230, 0, 0))
+    assert PROB.detect(uncertain(a, b_high, cross_sigma_per_s=0.5)) == []
+
+
+def test_probability_of_a_near_miss() -> None:
+    """Parallel tracks 6 NM apart: no nominal conflict, but a large cross-track uncertainty
+    gives a probability between 0 and 1, which grows with the uncertainty."""
+    a = straight((0, 0, 9000), (200, 0, 0))
+    b = straight((0, 6 * NM, 9000), (200, 0, 0))
+    nominal = ConflictDetector()
+    small = uncertain(a, b, cross_sigma_per_s=0.2)
+    large = uncertain(a, b, cross_sigma_per_s=3.0)
+    assert nominal.detect(small) == []
+    i, j = np.array([0]), np.array([1])
+    p_small = PROB.probability(small, i, j)[0][0]
+    p_large, t_med = PROB.probability(large, i, j)
+    assert p_small < 0.05
+    assert 0.2 < p_large[0] < 0.95
+    assert 0 < t_med[0] <= 600
+    low = ConflictDetector(DetectorParams(probability_threshold=0.1))
+    c = low.detect(large)
+    assert len(c) == 1 and c[0].probability == pytest.approx(p_large[0], abs=0.1)
+    # the threshold filters it out
+    assert ConflictDetector(DetectorParams(probability_threshold=0.99)).detect(large) == []
+
+
+def test_probability_is_deterministic_and_shown_without_threshold() -> None:
+    a = straight((0, 0, 9000), (200, 0, 0))
+    b = straight((0, 4 * NM, 9000), (200, 0, 0))
+    traj = uncertain(a, b, cross_sigma_per_s=2.0)
+    p1 = ConflictDetector().detect(traj)
+    p2 = ConflictDetector().detect(traj)
+    assert len(p1) == 1 and p1[0].probability is not None
+    assert p1[0].probability == p2[0].probability
+    # without uncertainty there is no probability
+    assert ConflictDetector().detect(batch(a, b))[0].probability is None
+
+
+def test_probabilistic_screen_matches_brute_force() -> None:
+    """The pre-filter of the probabilistic mode never drops a pair that reaches the threshold
+    (brute force: Monte-Carlo on every pair within a very wide radius)."""
+    rng = np.random.default_rng(3)
+    for _ in range(15):
+        n = 40
+        p0 = np.column_stack(
+            [rng.uniform(0, 150_000, n), rng.uniform(0, 150_000, n), rng.uniform(8000, 9500, n)]
+        )
+        hdg = rng.uniform(0, 2 * np.pi, n)
+        v = np.column_stack(
+            [200 * np.sin(hdg), 200 * np.cos(hdg), rng.choice([0.0, 0.0, 5.0, -5.0], n)]
+        )
+        pos = p0[:, None, :] + v[:, None, :] * TIMES[None, :, None]
+        sigma = np.zeros((n, len(TIMES), 3))
+        growth = rng.uniform(0.5, 8.0, n)[:, None]
+        sigma[..., 0] = growth * TIMES[None, :]
+        sigma[..., 1] = 0.5 * growth * TIMES[None, :]
+        sigma[..., 2] = 0.1 * growth * TIMES[None, :]
+        along = v[:, :2] / 200.0
+        traj = TrajectoryBatch(
+            [f"{k:03d}" for k in range(n)], 0.0, TIMES, pos, sigma=sigma, along=along
+        )
+        for th in (0.1, 0.5):
+            d = ConflictDetector(DetectorParams(probability_threshold=th))
+            wide = candidate_pairs(pos, TIMES, 200_000.0)
+            p_all, _ = d.probability(traj, wide[:, 0], wide[:, 1])
+            hits = wide[p_all >= th]
+            expected = {(f"{i:03d}", f"{j:03d}") for i, j in hits}
+            assert {c.key for c in d.detect(traj)} == expected

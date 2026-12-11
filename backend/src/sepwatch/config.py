@@ -56,6 +56,10 @@ class Settings(BaseSettings):
     stca_horizon_s: float = 120.0
     mtcd_horizon_s: float = 600.0
     detection_step_s: float = 10.0
+    # Alert on P(conflict) >= threshold when the predictor gives an uncertainty (SW-055);
+    # None alerts on the nominal predicted trajectories only.
+    conflict_probability_threshold: float | None = None
+    mc_samples: int = 200
 
     # Alerts
     alert_confirm_cycles: int = 2
@@ -75,6 +79,9 @@ class Settings(BaseSettings):
     def _check(self) -> Settings:
         if self.mtcd_horizon_s <= self.stca_horizon_s:
             raise ValueError("mtcd_horizon_s must be greater than stca_horizon_s")
+        t = self.conflict_probability_threshold
+        if t is not None and not 0.0 < t <= 1.0:
+            raise ValueError("conflict_probability_threshold must be in ]0, 1]")
         if self.bbox.lamin >= self.bbox.lamax or self.bbox.lomin >= self.bbox.lomax:
             raise ValueError("invalid bounding box")
         return self

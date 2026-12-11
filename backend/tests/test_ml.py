@@ -6,7 +6,7 @@ import pytest
 
 from sepwatch.ml.dataset import build_day
 from sepwatch.ml.features import FEATURES, feature_matrix, frames, to_frame
-from sepwatch.ml.gbm import GBMPredictor, train
+from sepwatch.ml.gbm import GBMPredictor, QuantileModel, coverage, train, train_quantiles
 from sepwatch.models import Batch
 from sepwatch.prediction.base import DEFAULT_HORIZONS
 from sepwatch.sim.traffic import generate
@@ -99,3 +99,53 @@ def test_model_feature_mismatch_rejected(tmp_path: Path, dataset: pl.DataFrame) 
     (tmp_path / "meta.json").write_text(json.dumps(meta))
     with pytest.raises(ValueError):
         GBMPredictor.load(tmp_path)
+
+
+def test_quantiles_give_calibrated_sigma(
+    dataset: pl.DataFrame, tmp_path: Path, days: list[Path]
+) -> None:
+    tr = dataset.filter(pl.col("day") == days[0].name)
+    va = dataset.filter(pl.col("day") == days[1].name)
+    train(tr, va, tmp_path, rounds=30)
+    meta = train_quantiles(tr, va, tmp_path, rounds=30)
+    assert set(meta["conformal"]) == {"ra", "rc", "rz"}
+    q = QuantileModel.load(tmp_path)
+    assert q is not None
+    # split conformal: about 80 % of the calibration residuals fall inside the band
+    cov = coverage(q, va)
+    assert cov["cov_ra"].mean() == pytest.approx(0.8, abs=0.03)
+    assert cov["cov_rc"].mean() == pytest.approx(0.8, abs=0.03)
+    pred = GBMPredictor.load(tmp_path)
+    t = Tracker()
+    for k in range(6):
+        ts = k * 10.0
+        t.update(Batch(ts, [make_sv("a", ts, X0 + 200 * ts, Y0, 9000, 200, 0)]))
+    out = pred.predict(t.active(), 50.0, np.arange(0.0, 601.0, 10.0))
+    assert out.sigma is not None and out.along is not None
+    assert out.sigma.shape == out.pos.shape
+    assert np.all(out.sigma[0, 0] == 0.0)  # no uncertainty on the current position
+    assert out.sigma[0, -1, 0] > out.sigma[0, 6, 0] > 0  # grows with the horizon
+
+
+def test_evaluate_end_to_end(dataset: pl.DataFrame, tmp_path: Path, days: list[Path]) -> None:
+    """Train, calibrate, then the full evaluation with its generated report (SW-097, SW-099)."""
+    from sepwatch.ml.evaluate import evaluate
+
+    tr = dataset.filter(pl.col("day") == days[0].name)
+    va = dataset.filter(pl.col("day") == days[1].name)
+    model = tmp_path / "models" / "gbm"
+    train(tr, va, model, rounds=20)
+    train_quantiles(tr, va, model, rounds=20)
+    data = tmp_path / "dataset.parquet"
+    dataset.write_parquet(data)
+    out = tmp_path / "docs" / "evaluation.json"
+    res = evaluate([days[1]], data, model, out, thresholds=(0.5,))
+    names = [r["predictor"] for r in res["conflicts"]]
+    assert names == ["cv", "ctrv", "gbm", "gbm p>=0.5"]
+    assert {e["predictor"] for e in res["errors"]} == {"cv", "gbm"}
+    for e in res["errors"]:
+        assert sum(e["causes"].values()) == e["false_alerts"]
+    assert len(res["coverage"]) == len(DEFAULT_HORIZONS)
+    md = (tmp_path / "docs" / "EVALUATION.md").read_text()
+    for section in ("probabilité de conflit", "Calibration", "Analyse des erreurs"):
+        assert section in md
