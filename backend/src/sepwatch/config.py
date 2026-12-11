@@ -53,6 +53,8 @@ class Settings(BaseSettings):
     # Separation minima and horizons
     sep_horizontal_nm: float = 5.0
     sep_vertical_ft: float = 1000.0
+    # GeoJSON of zones with their own horizontal minimum, e.g. 3 NM in a TMA (SW-056)
+    zones_path: Path | None = None
     stca_horizon_s: float = 120.0
     mtcd_horizon_s: float = 600.0
     detection_step_s: float = 10.0

@@ -163,6 +163,15 @@ def create_app(
             raise HTTPException(404, "unknown track")
         return {"t": p.tracker.t, "horizons": horizons.tolist(), "paths": paths}
 
+    @app.get("/api/zones")
+    async def zones(request: Request) -> dict[str, Any]:
+        """Zones with their own horizontal minimum, for display (SW-056)."""
+        z = pipe(request).zones
+        return {
+            "default_sep_h_nm": settings.sep_horizontal_nm,
+            "zones": [] if z is None else z.payload(),
+        }
+
     @app.get("/api/replay")
     async def replay_info(request: Request) -> dict[str, Any]:
         src = replay_source(request)

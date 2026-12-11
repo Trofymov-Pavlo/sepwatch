@@ -4,6 +4,7 @@
 import json
 import threading
 from pathlib import Path
+from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
@@ -23,8 +24,8 @@ def sim(tmp_path_factory: pytest.TempPathFactory) -> Path:
     return out
 
 
-def run_all(sim: Path, predictor: str = "ctrv") -> Pipeline:
-    settings = Settings(predictor=predictor)
+def run_all(sim: Path, predictor: str = "ctrv", **overrides: Any) -> Pipeline:
+    settings = Settings(predictor=predictor, **overrides)
     src = ReplaySource(frame_to_batches(read_dir(sim / "synthetic.parquet")), speed=0)
     p = Pipeline(settings, src)
     for b in src.batches:
@@ -61,6 +62,48 @@ def test_vertical_near_miss_not_alerted(sim: Path) -> None:
     for t in truth:
         if t["vertical_ft"] == 2000:
             assert tuple(sorted((t["a"], t["b"]))) not in alerted
+
+
+def swiss_zone_file(tmp_path: Path, sep_h_nm: float) -> Path:
+    # larger than the traffic area: a predicted CPA can be 10 minutes of flight outside it
+    ring = [[0.0, 40.0], [20.0, 40.0], [20.0, 55.0], [0.0, 55.0], [0.0, 40.0]]
+    feature = {
+        "type": "Feature",
+        "properties": {"name": "everything", "sep_h_nm": sep_h_nm},
+        "geometry": {"type": "Polygon", "coordinates": [ring]},
+    }
+    path = tmp_path / "zones.geojson"
+    path.write_text(json.dumps({"type": "FeatureCollection", "features": [feature]}))
+    return path
+
+
+def test_zones_lower_the_minimum_of_alerts_and_of_the_ground_truth(
+    sim: Path, tmp_path: Path
+) -> None:
+    """SW-056: with a 3 NM minimum everywhere, alerts are a subset, and a pass between 3 and
+    5 NM is no longer a true conflict."""
+    base = run_all(sim)
+    zoned = run_all(sim, zones_path=swiss_zone_file(tmp_path, 3.0))
+    pairs = {(a["a"], a["b"]) for a in base.history}
+    zoned_pairs = {(a["a"], a["b"]) for a in zoned.history}
+    assert zoned_pairs < pairs
+    assert all(a["sep_h_nm"] == 3.0 for a in zoned.history)
+    assert all(a["sep_h_nm"] == 5.0 for a in base.history)
+    for a in zoned.history:
+        if a["outcome"] == "true_conflict":
+            assert a["observed_min_h_nm"] < 3.0
+
+
+def test_zones_endpoint(sim: Path, tmp_path: Path) -> None:
+    src = ReplaySource(frame_to_batches(read_dir(sim / "synthetic.parquet")), speed=0)
+    with TestClient(create_app(Settings(), source=src, autostart=False)) as client:
+        assert client.get("/api/zones").json() == {"default_sep_h_nm": 5.0, "zones": []}
+    settings = Settings(zones_path=swiss_zone_file(tmp_path, 3.0))
+    with TestClient(create_app(settings, source=src, autostart=False)) as client:
+        body = client.get("/api/zones").json()
+        assert body["default_sep_h_nm"] == 5.0
+        assert [(z["name"], z["sep_h_nm"]) for z in body["zones"]] == [("everything", 3.0)]
+        assert body["zones"][0]["polygon"][0] == [0.0, 40.0]
 
 
 def test_replay_is_deterministic(sim: Path) -> None:

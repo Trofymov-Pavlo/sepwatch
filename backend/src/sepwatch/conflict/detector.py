@@ -25,6 +25,7 @@ from scipy.spatial import cKDTree
 from scipy.stats import norm
 
 from sepwatch.geo.units import M_PER_NM, ft_to_m, m_to_ft
+from sepwatch.geo.zones import ZoneMap
 from sepwatch.models import AlertLevel
 from sepwatch.prediction.base import TrajectoryBatch
 
@@ -51,10 +52,19 @@ class DetectorParams:
     # Monte-Carlo trajectories are compared at this step only: between the model horizons
     # (15, 30, 60, 90 s...) the predicted tracks are straight lines anyway.
     mc_step_s: float = 30.0
+    # Zones with their own horizontal minimum (SW-056). The minimum of a pair is the one that
+    # applies where the predicted closest approach takes place; sep_h_nm elsewhere.
+    zones: ZoneMap | None = None
 
     @property
     def sep_h_m(self) -> float:
         return self.sep_h_nm * M_PER_NM
+
+    @property
+    def sep_h_max_m(self) -> float:
+        """Largest minimum that can apply anywhere: the spatial pre-filter must be safe for it."""
+        zone_max = 0.0 if self.zones is None else self.zones.max_sep_h_nm
+        return max(self.sep_h_nm, zone_max) * M_PER_NM
 
     @property
     def sep_v_m(self) -> float:
@@ -75,6 +85,7 @@ class ConflictCandidate:
     cpa_a: tuple[float, float, float]  # LV95 position of a at t_cpa
     cpa_b: tuple[float, float, float]
     probability: float | None = None
+    sep_h_nm: float = 5.0  # horizontal minimum that applied to this pair (zones, SW-056)
 
     @property
     def key(self) -> tuple[str, str]:
@@ -109,9 +120,11 @@ def candidate_pairs(
 
 
 def _segment_los_start(
-    d0: FloatArray, d1: FloatArray, dur: FloatArray, s_h: float, s_v: float
+    d0: FloatArray, d1: FloatArray, dur: FloatArray, s_h: float | FloatArray, s_v: float
 ) -> FloatArray:
-    """Earliest time in [0, dur] where |dh| < s_h and |dz| < s_v, else +inf. Shapes (P, K-1)."""
+    """Earliest time in [0, dur] where |dh| < s_h and |dz| < s_v, else +inf. Shapes (P, K-1).
+
+    s_h is a scalar or one value per row, shape (P, 1)."""
     e = (d1 - d0) / dur[None, :, None]
     # horizontal: a s^2 + b s + c < 0
     a = e[..., 0] ** 2 + e[..., 1] ** 2
@@ -151,11 +164,16 @@ def _segment_cpa(d0: FloatArray, d1: FloatArray, dur: FloatArray) -> tuple[Float
     return s, np.hypot(p[..., 0], p[..., 1])
 
 
-def _first_los(rel: FloatArray, times: FloatArray, s_h: float, s_v: float) -> FloatArray:
-    """Earliest loss of separation (s from t0, +inf if none) for relative tracks (..., K, 3)."""
+def _first_los(
+    rel: FloatArray, times: FloatArray, s_h: float | FloatArray, s_v: float
+) -> FloatArray:
+    """Earliest loss of separation (s from t0, +inf if none) for relative tracks (..., K, 3).
+
+    s_h is a scalar or an array that broadcasts to the leading shape of rel."""
     shape = rel.shape[:-2]
     r = rel.reshape(-1, *rel.shape[-2:])
-    los = _segment_los_start(r[:, :-1], r[:, 1:], np.diff(times), s_h, s_v)
+    s = np.broadcast_to(np.asarray(s_h, dtype=float), shape).reshape(-1, 1)
+    los = _segment_los_start(r[:, :-1], r[:, 1:], np.diff(times), s, s_v)
     out: FloatArray = np.min(los + times[None, :-1], axis=1).reshape(shape)
     return out
 
@@ -178,13 +196,19 @@ class ConflictDetector:
         self._z = rng.standard_normal((2, m, 3))
 
     def probability(
-        self, traj: TrajectoryBatch, i: IntArray, j: IntArray
+        self, traj: TrajectoryBatch, i: IntArray, j: IntArray, sep_h_m: FloatArray | None = None
     ) -> tuple[FloatArray, FloatArray]:
         """P(loss of separation within the MTCD horizon) for pairs (i, j), and the median
-        time of loss of separation over the samples that have one (+inf if none)."""
+        time of loss of separation over the samples that have one (+inf if none).
+
+        sep_h_m: horizontal minimum of each pair (default: the global one)."""
+        if sep_h_m is None:
+            sep_h_m = np.full(len(i), self.params.sep_h_m)
         if len(i) > MC_CHUNK:  # bound the memory: (chunk, samples, times, 3) arrays
             parts = [
-                self.probability(traj, i[c : c + MC_CHUNK], j[c : c + MC_CHUNK])
+                self.probability(
+                    traj, i[c : c + MC_CHUNK], j[c : c + MC_CHUNK], sep_h_m[c : c + MC_CHUNK]
+                )
                 for c in range(0, len(i), MC_CHUNK)
             ]
             return np.concatenate([a for a, _ in parts]), np.concatenate([b for _, b in parts])
@@ -200,7 +224,7 @@ class ConflictDetector:
         rel = (pos[j] - pos[i])[:, None]  # (P, 1, K, 3)
         off_a = _sample_offsets(sig[i], traj.along[i], self._z[0])
         off_b = _sample_offsets(sig[j], traj.along[j], self._z[1])
-        t = _first_los(rel + off_b - off_a, times[k], p.sep_h_m, p.sep_v_m)  # (P, M)
+        t = _first_los(rel + off_b - off_a, times[k], sep_h_m[:, None], p.sep_v_m)  # (P, M)
         t = np.where(t <= p.mtcd_horizon_s, t, INF)
         n_hit = np.sum(np.isfinite(t), axis=1)
         prob = n_hit / t.shape[1]
@@ -216,13 +240,34 @@ class ConflictDetector:
         th = self.params.probability_threshold or 0.01
         return float(norm.ppf(1.0 - th / 4.0)) + 0.5
 
-    def _screen(self, traj: TrajectoryBatch, pairs: IntArray) -> IntArray:
-        """Drop pairs that stay too many relative sigmas outside the minima at every time."""
+    def _pair_sep_h(self, traj: TrajectoryBatch, pairs: IntArray) -> FloatArray:
+        """Horizontal minimum (m) of each pair: the one of the zone in which the nominal
+        closest approach takes place (the global minimum when there are no zones)."""
+        p = self.params
+        if p.zones is None:
+            return np.full(len(pairs), p.sep_h_m)
+        i, j = pairs[:, 0], pairs[:, 1]
+        rel = traj.pos[j] - traj.pos[i]
+        dur = np.diff(traj.horizons)
+        s_cpa, d_cpa = _segment_cpa(rel[:, :-1], rel[:, 1:], dur)
+        rows = np.arange(len(pairs))
+        k = np.argmin(d_cpa, axis=1)
+        frac = (s_cpa[rows, k] / dur[k])[:, None]
+        mid = [
+            traj.pos[n, k, :2] + (traj.pos[n, k + 1, :2] - traj.pos[n, k, :2]) * frac
+            for n in (i, j)
+        ]
+        return p.zones.sep_h_nm_at((mid[0] + mid[1]) / 2, p.sep_h_nm) * M_PER_NM
+
+    def _screen(
+        self, traj: TrajectoryBatch, pairs: IntArray, sep_h_m: FloatArray
+    ) -> NDArray[np.bool_]:
+        """Mask of the pairs that do not stay too many relative sigmas outside the minima."""
         assert traj.sigma is not None
         if len(pairs) > SCREEN_CHUNK:
             return np.concatenate(
                 [
-                    self._screen(traj, pairs[c : c + SCREEN_CHUNK])
+                    self._screen(traj, pairs[c : c + SCREEN_CHUNK], sep_h_m[c : c + SCREEN_CHUNK])
                     for c in range(0, len(pairs), SCREEN_CHUNK)
                 ]
             )
@@ -240,12 +285,11 @@ class ConflictDetector:
         dv_min = np.minimum(dv[:, :-1], dv[:, 1:]) - np.abs(step[..., 2]) / 2
         s_h_seg = np.maximum(s_h[:, :-1], s_h[:, 1:])
         s_v_seg = np.maximum(s_v[:, :-1], s_v[:, 1:])
-        zh = (dh_min - self.params.sep_h_m) / s_h_seg
+        zh = (dh_min - sep_h_m[:, None]) / s_h_seg
         zv = (dv_min - self.params.sep_v_m) / s_v_seg
         z = self._z_cut()
-        close = np.any((zh < z) & (zv < z), axis=1)
-        out: IntArray = pairs[close]
-        return out
+        close: NDArray[np.bool_] = np.any((zh < z) & (zv < z), axis=1)
+        return close
 
     def sample_times(self, step_s: float = 10.0) -> FloatArray:
         return np.arange(0.0, self.params.mtcd_horizon_s + step_s / 2, step_s)
@@ -262,9 +306,13 @@ class ConflictDetector:
             # pairs whose nominal tracks stay farther apart can still conflict in the samples:
             # z_cut relative sigmas of the most uncertain aircraft at each sample time
             margin = self._z_cut() * np.sqrt(2) * np.max(traj.sigma[..., :2], axis=(0, 2))
-        pairs = candidate_pairs(traj.pos, times, p.sep_h_m, margin)
-        if probabilistic and len(pairs):
-            pairs = self._screen(traj, pairs)
+        pairs = candidate_pairs(traj.pos, times, p.sep_h_max_m, margin)
+        if len(pairs) == 0:
+            return []
+        sep_h = self._pair_sep_h(traj, pairs)  # (P,) meters
+        if probabilistic:
+            close = self._screen(traj, pairs, sep_h)
+            pairs, sep_h = pairs[close], sep_h[close]
         if len(pairs) == 0:
             return []
         i, j = pairs[:, 0], pairs[:, 1]
@@ -272,20 +320,20 @@ class ConflictDetector:
         d0, d1 = rel[:, :-1], rel[:, 1:]
         dur = np.diff(times)
 
-        los = _segment_los_start(d0, d1, dur, p.sep_h_m, p.sep_v_m)  # (P, K-1)
+        los = _segment_los_start(d0, d1, dur, sep_h[:, None], p.sep_v_m)  # (P, K-1)
         t_los = np.min(los + times[None, :-1], axis=1)
         nominal = np.isfinite(t_los) & (t_los <= p.mtcd_horizon_s)
         prob: FloatArray | None = None
         if probabilistic:
             assert p.probability_threshold is not None
-            prob, t_med = self.probability(traj, i, j)
+            prob, t_med = self.probability(traj, i, j, sep_h)
             keep = prob >= p.probability_threshold
             t_los = np.where(nominal, t_los, t_med)  # conflict only in the samples
         else:
             keep = nominal
             if traj.sigma is not None and np.any(keep):  # probability shown, not used
                 prob = np.full(len(pairs), np.nan)
-                prob[keep] = self.probability(traj, i[keep], j[keep])[0]
+                prob[keep] = self.probability(traj, i[keep], j[keep], sep_h[keep])[0]
         if not np.any(keep):
             return []
 
@@ -317,6 +365,7 @@ class ConflictDetector:
                     cpa_a=(float(a_pos[0]), float(a_pos[1]), float(a_pos[2])),
                     cpa_b=(float(b_pos[0]), float(b_pos[1]), float(b_pos[2])),
                     probability=None if prob is None else float(prob[r]),
+                    sep_h_nm=float(sep_h[r] / M_PER_NM),
                 )
             )
         out.sort(key=lambda c: c.t_los)

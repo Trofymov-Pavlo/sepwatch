@@ -11,6 +11,7 @@ from sepwatch.conflict.detector import (
     candidate_pairs,
 )
 from sepwatch.geo.units import M_PER_NM, ft_to_m
+from sepwatch.geo.zones import Zone, ZoneMap
 from sepwatch.models import AlertLevel, AlertStatus
 from sepwatch.prediction.base import TrajectoryBatch
 
@@ -111,6 +112,54 @@ def test_tma_minima_configurable() -> None:
     b = straight((0, 4 * NM, 3000), (100, 0, 0))
     assert ConflictDetector(DetectorParams(sep_h_nm=3.0)).detect(batch(a, b)) == []
     assert len(det.detect(batch(a, b))) == 1
+
+
+def box(half_km: float, sep_nm: float, cx: float = 0.0) -> ZoneMap:
+    r = half_km * 1000.0
+    ring = np.array([[cx - r, -r], [cx + r, -r], [cx + r, r], [cx - r, r]])
+    return ZoneMap([Zone("TMA", sep_nm, ring, [])])
+
+
+def parallel_pair(gap_nm: float, x0: float = 0.0) -> TrajectoryBatch:
+    a = straight((x0, 0, 3000), (100, 0, 0))
+    b = straight((x0, gap_nm * NM, 3000), (100, 0, 0))
+    return batch(a, b)
+
+
+def test_zone_minimum_applies_where_the_closest_approach_is() -> None:
+    """SW-056: a pair at 4 NM is fine in the TMA (3 NM) and a conflict en route (5 NM)."""
+    zoned = ConflictDetector(DetectorParams(zones=box(50, 3.0)))
+    in_tma = zoned.detect(parallel_pair(4.0))
+    en_route = zoned.detect(parallel_pair(4.0, x0=200_000.0))
+    assert in_tma == []
+    assert len(en_route) == 1 and en_route[0].sep_h_nm == 5.0
+    # inside the TMA a 2 NM pair is still a conflict, with the TMA minimum recorded
+    tight = zoned.detect(parallel_pair(2.0))
+    assert len(tight) == 1 and tight[0].sep_h_nm == 3.0
+    # without zones, nothing changes
+    assert len(det.detect(parallel_pair(4.0))) == 1
+
+
+def test_zone_with_a_larger_minimum_than_the_default() -> None:
+    """The spatial pre-filter must use the largest minimum, not the default one."""
+    zoned = ConflictDetector(DetectorParams(zones=box(50, 8.0)))
+    assert len(zoned.detect(parallel_pair(7.0))) == 1
+    assert det.detect(parallel_pair(7.0)) == []
+
+
+def test_zone_minimum_in_probability_mode() -> None:
+    a = straight((0, 0, 9000), (200, 0, 0))
+    b = straight((0, 4 * NM, 9000), (200, 0, 0))
+    traj = uncertain(a, b, cross_sigma_per_s=0.2)
+    inside = ConflictDetector(
+        DetectorParams(probability_threshold=0.5, zones=box(50, 3.0), mc_samples=400)
+    )
+    assert inside.detect(traj) == []  # 4 NM apart, with little uncertainty, in a 3 NM zone
+    outside = ConflictDetector(
+        DetectorParams(probability_threshold=0.5, zones=box(50, 3.0, cx=500_000.0), mc_samples=400)
+    )
+    c = outside.detect(traj)
+    assert len(c) == 1 and c[0].sep_h_nm == 5.0 and c[0].probability == pytest.approx(1.0)
 
 
 def test_prefilter_matches_brute_force() -> None:

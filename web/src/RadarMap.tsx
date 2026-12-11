@@ -4,7 +4,7 @@ import { IconLayer, LineLayer, PathLayer, PolygonLayer, ScatterplotLayer, TextLa
 import type { PickingInfo, MapViewState } from '@deck.gl/core'
 import { Map } from 'react-map-gl/maplibre'
 import { COMPARE_COLORS } from './colors'
-import type { Alert, Comparison, Filters, Snapshot, Track } from './types'
+import type { Alert, Comparison, Filters, Snapshot, Track, Zone } from './types'
 import type { Timing } from './useTraffic'
 
 const MAP_STYLE = 'https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json'
@@ -63,6 +63,7 @@ interface Props {
   selectedTrack: string | null
   selectedAlert: number | null
   comparison: Comparison | null
+  zones: Zone[]
   viewState: MapViewState
   onViewState: (v: MapViewState) => void
   onSelectTrack: (id: string | null) => void
@@ -172,6 +173,31 @@ export function RadarMap(p: Props) {
     })
 
   const layers = [
+    // zones with their own separation minimum (SW-056)
+    new PolygonLayer<Zone>({
+      id: 'zones',
+      data: p.zones,
+      getPolygon: (z) => z.polygon,
+      getFillColor: [90, 140, 200, 18],
+      getLineColor: [90, 140, 200, 120],
+      getLineWidth: 1,
+      lineWidthUnits: 'pixels',
+    }),
+    new TextLayer<Zone>({
+      id: 'zone-labels',
+      data: p.zones,
+      getPosition: (z) => {
+        const lat = Math.max(...z.polygon.map((pt) => pt[1]))
+        const lon = z.polygon.reduce((s, pt) => s + pt[0], 0) / z.polygon.length
+        return [lon, lat]
+      },
+      getText: (z) => `${z.name.replace(/ \(.*\)$/, '')} · ${z.sep_h_nm} NM`,
+      getColor: [120, 165, 220, 220],
+      getSize: 10,
+      getPixelOffset: [0, -8],
+      fontFamily: 'ui-monospace, Menlo, monospace',
+      characterSet: 'auto',
+    }),
     new PolygonLayer<DisplayTrack>({
       id: 'uncertainty',
       data: cones,
@@ -270,7 +296,7 @@ export function RadarMap(p: Props) {
       id: 'cpa',
       data: alerts,
       getPosition: (a) => [(a.cpa_a[0] + a.cpa_b[0]) / 2, (a.cpa_a[1] + a.cpa_b[1]) / 2],
-      getRadius: 2.5 * 1852, // half of the 5 NM minimum
+      getRadius: (a) => (a.sep_h_nm / 2) * 1852, // half of the minimum that applies to the pair
       radiusUnits: 'meters',
       stroked: true,
       filled: false,

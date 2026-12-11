@@ -95,7 +95,7 @@ Le découpage entraînement / validation / test se fait **par jour**, pour évit
 
 - Les résultats actuels viennent du **simulateur** inclus (trafic suisse plausible, déconflicté comme le ferait un contrôleur, avec des conflits injectés). Ils valident la méthode, pas la performance réelle. Les mêmes commandes s'appliqueront aux données OpenSky enregistrées.
 - Seulement de l'ADS-B : pas de plans de vol, pas de radar, couverture incomplète à basse altitude.
-- Minima uniques (5 NM / 1000 ft, avec une tolérance verticale de 200 ft) ; pas encore de minima par zone (TMA à 3 NM).
+- Minima de 5 NM / 1000 ft (avec une tolérance verticale de 200 ft). Des minima par zone (par exemple 3 NM en TMA) sont possibles avec un fichier GeoJSON (`SEPWATCH_ZONES_PATH`) ; le fichier fourni, `backend/data/zones/swiss_tma_demo.geojson`, contient des cercles illustratifs de 20 NM autour de Genève et de Zurich, **pas les TMA officielles**. Les résultats ci-dessus sont obtenus sans zones.
 
 ## Stack
 

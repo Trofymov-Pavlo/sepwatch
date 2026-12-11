@@ -18,6 +18,7 @@ from sepwatch.alerts.manager import Alert, AlertManager
 from sepwatch.config import Settings
 from sepwatch.conflict.detector import ConflictDetector, DetectorParams
 from sepwatch.geo.units import M_PER_NM, m_to_ft
+from sepwatch.geo.zones import ZoneMap
 from sepwatch.ingest.base import TrafficSource
 from sepwatch.ingest.cleaning import Cleaner
 from sepwatch.models import AlertStatus, Batch
@@ -46,6 +47,7 @@ class Pipeline:
         self.source = source
         self.cleaner = Cleaner()
         self.tracker = Tracker()
+        self.zones = ZoneMap.from_file(settings.zones_path) if settings.zones_path else None
         self.detector = ConflictDetector(
             DetectorParams(
                 sep_h_nm=settings.sep_horizontal_nm,
@@ -54,6 +56,7 @@ class Pipeline:
                 mtcd_horizon_s=settings.mtcd_horizon_s,
                 probability_threshold=settings.conflict_probability_threshold,
                 mc_samples=settings.mc_samples,
+                zones=self.zones,
             )
         )
         self.alerts = AlertManager(settings.alert_confirm_cycles, settings.alert_resolve_cycles)
@@ -164,9 +167,10 @@ class Pipeline:
                 al.observed_min_h_nm = round(dh, 2)
                 al.observed_v_at_min_ft = round(dv)
             v_ok = dv < self.settings.sep_vertical_ft - self.detector.params.vertical_tolerance_ft
-            if v_ok and dh < self.settings.sep_horizontal_nm:
+            sep_h = al.candidate.sep_h_nm  # the minimum of the zone of this pair
+            if v_ok and dh < sep_h:
                 al.outcome = "true_conflict"
-            elif al.outcome is None and v_ok and dh < 1.5 * self.settings.sep_horizontal_nm:
+            elif al.outcome is None and v_ok and dh < 1.5 * sep_h:
                 al.outcome = "near"
 
     def _close(self, al: Alert) -> None:

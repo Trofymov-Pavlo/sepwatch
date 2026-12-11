@@ -158,7 +158,7 @@ Le prédicteur se choisit par configuration et peut être changé à chaud depui
 
 ### 4.5 Détection de conflits — `sepwatch.conflict`
 Définitions (configurables, valeurs par défaut en route) :
-- **Minima de séparation** : 5 NM horizontal **ou** 1000 ft vertical. Un conflit, c'est quand *les deux* sont violés en même temps. 3 NM en TMA, en option.
+- **Minima de séparation** : 5 NM horizontal **ou** 1000 ft vertical. Un conflit, c'est quand *les deux* sont violés en même temps. 3 NM en TMA, en option : des polygones GeoJSON (`SEPWATCH_ZONES_PATH`, propriété `sep_h_nm`) donnent un minimum propre à chaque zone. Pour une paire, c'est le minimum de la zone où se produit l'approche maximale prévue ; les zones qui se recouvrent donnent le plus petit minimum, et hors zone c'est 5 NM.
 - **STCA** (Short-Term Conflict Alert) : horizon 0–2 min, sévérité haute.
 - **MTCD** (Medium-Term Conflict Detection) : horizon 2–10 min, information de planification.
 
@@ -184,6 +184,7 @@ Algorithme par cycle :
 | `GET /api/replay/sessions` | REST | Journées enregistrées disponibles |
 | `POST /api/replay/control` | REST | Lecture, pause, vitesse, saut temporel |
 | `POST /api/predictor` | REST | Changer de prédicteur à chaud |
+| `GET /api/zones` | REST | Zones à minimum propre (SW-056), pour l'affichage |
 | `GET /api/stats` | REST | Nombre de pistes, latence du cycle, crédits OpenSky restants |
 | `GET /health`, `GET /metrics` | REST | Santé et métriques Prometheus |
 

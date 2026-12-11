@@ -37,6 +37,7 @@ export interface Alert {
   cpa_a: [number, number, number] // lon, lat, FL
   cpa_b: [number, number, number]
   probability: number | null
+  sep_h_nm: number // horizontal minimum that applies to this pair (zones)
   first_seen: number
   last_seen: number
   outcome: string | null
@@ -70,6 +71,13 @@ export interface ReplayInfo {
   current: number
   speed: number
   paused: boolean
+}
+
+/** Airspace zone with its own horizontal separation minimum (SW-056). */
+export interface Zone {
+  name: string
+  sep_h_nm: number
+  polygon: [number, number][] // [lon, lat]
 }
 
 /** One aircraft, two predictors: predicted paths as [lon, lat, FL] at each horizon (s). */

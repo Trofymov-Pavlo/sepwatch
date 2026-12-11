@@ -95,7 +95,7 @@ The training / validation / test split is made **by day**, so that points of the
 
 - The current results come from the bundled **simulator** (plausible Swiss traffic, deconflicted the way a controller would, with injected conflicts). They validate the method, not the real-world performance. The same commands will apply to recorded OpenSky data.
 - ADS-B only: no flight plans, no radar, incomplete coverage at low altitude.
-- A single set of minima (5 NM / 1000 ft, with a 200 ft vertical tolerance); no per-zone minima yet (3 NM in a TMA).
+- Minima of 5 NM / 1000 ft (with a 200 ft vertical tolerance). Per-zone minima (for example 3 NM in a TMA) are possible with a GeoJSON file (`SEPWATCH_ZONES_PATH`); the bundled `backend/data/zones/swiss_tma_demo.geojson` holds illustrative 20 NM circles around Geneva and Zurich, **not the official TMAs**. The results above are obtained without zones.
 
 ## Stack
 

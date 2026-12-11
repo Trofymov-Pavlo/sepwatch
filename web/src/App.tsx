@@ -1,8 +1,9 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { FlyToInterpolator, type MapViewState } from '@deck.gl/core'
 import { INITIAL_VIEW, RadarMap } from './RadarMap'
 import { AlertPanel, FilterPanel, ReplayBar, TopBar, TrackPanel } from './Panels'
-import type { Alert, Filters } from './types'
+import { api } from './api'
+import type { Alert, Filters, Zone } from './types'
 import { useComparison } from './useComparison'
 import { useTraffic } from './useTraffic'
 
@@ -11,8 +12,13 @@ export default function App() {
   const [filters, setFilters] = useState<Filters>({ flMin: 0, flMax: 450, search: '', leaderMin: 2, uncertainty: 'focus' })
   const [selectedTrack, setSelectedTrack] = useState<string | null>(null)
   const [selectedAlert, setSelectedAlert] = useState<number | null>(null)
+  const [zones, setZones] = useState<Zone[]>([])
   const [compareWith, setCompareWith] = useState<string | null>(null)
   const [viewState, setViewState] = useState<MapViewState>(INITIAL_VIEW)
+
+  useEffect(() => {
+    api.zones().then((r) => setZones(r.zones)).catch(() => setZones([]))
+  }, [])
 
   const track = snap?.tracks.find((t) => t.id === selectedTrack) ?? null
   const comparison = useComparison(selectedTrack, snap?.predictor, compareWith, snap?.t)
@@ -43,6 +49,7 @@ export default function App() {
             selectedTrack={selectedTrack}
             selectedAlert={selectedAlert}
             comparison={comparison}
+            zones={zones}
             viewState={viewState}
             onViewState={setViewState}
             onSelectTrack={setSelectedTrack}

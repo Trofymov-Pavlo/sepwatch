@@ -122,6 +122,7 @@ def alert_payload(al: Alert, callsigns: dict[str, str | None]) -> dict[str, Any]
         "cpa_a": _ll(c.cpa_a),
         "cpa_b": _ll(c.cpa_b),
         "probability": None if c.probability is None else round(c.probability, 3),
+        "sep_h_nm": round(c.sep_h_nm, 2),
         "first_seen": al.first_seen,
         "last_seen": al.last_seen,
         "outcome": al.outcome,
