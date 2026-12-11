@@ -45,6 +45,13 @@ class PredictorChoice(BaseModel):
     name: str
 
 
+async def _wait_disconnect(ws: WebSocket) -> None:
+    """Return when the client disconnects (or the server shuts down); ignore what it sends."""
+    while True:
+        if (await ws.receive())["type"] == "websocket.disconnect":
+            return
+
+
 def create_app(
     settings: Settings | None = None, source: TrafficSource | None = None, autostart: bool = True
 ) -> FastAPI:
@@ -187,18 +194,25 @@ def create_app(
         await ws.accept()
         p: Pipeline = ws.app.state.pipeline
         q = p.subscribe()
+        # Sending is the only way to notice a gone client, and nothing is sent while the
+        # replay is paused: watch for the disconnect message as well.
+        gone = asyncio.ensure_future(_wait_disconnect(ws))
         try:
             if p.last_snapshot is not None:
                 await ws.send_json(p.last_snapshot)
             while True:
-                snap = await q.get()
-                await ws.send_json(snap)
+                nxt = asyncio.ensure_future(q.get())
+                await asyncio.wait({nxt, gone}, return_when=asyncio.FIRST_COMPLETED)
+                if gone.done():
+                    nxt.cancel()
+                    break
+                await ws.send_json(nxt.result())
         except (WebSocketDisconnect, RuntimeError):
             pass
         finally:
+            gone.cancel()
             p.unsubscribe(q)
             with contextlib.suppress(Exception):
                 await ws.close()
 
-    _ = asyncio  # keep import for type checkers of background tasks
     return app

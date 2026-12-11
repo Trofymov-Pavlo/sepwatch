@@ -2,6 +2,7 @@
 (SW-060, SW-081) and API endpoints (SW-064, SW-065)."""
 
 import json
+import threading
 from pathlib import Path
 
 import pytest
@@ -112,6 +113,43 @@ def test_api_endpoints(sim: Path) -> None:
         with client.websocket_connect("/ws/traffic") as ws:
             snap = ws.receive_json()
             assert snap["schema_version"] == 1
+
+
+def test_websocket_disconnect_while_idle(sim: Path) -> None:
+    """A client leaving while no snapshot is flowing (replay paused) must be released.
+
+    Needs a real server: TestClient cancels the handler itself on exit and hides the problem.
+    """
+    import time
+
+    import uvicorn
+    from websockets.sync.client import connect
+
+    settings = Settings(replay_path=sim, replay_speed=0, predictor="ctrv")
+    src = ReplaySource(frame_to_batches(read_dir(sim / "synthetic.parquet")), speed=0)
+    app = create_app(settings, source=src, autostart=False)
+    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=0, log_level="error"))
+    thread = threading.Thread(target=server.run, daemon=True)
+    thread.start()
+    try:
+        deadline = time.monotonic() + 10
+        while not server.started:
+            assert time.monotonic() < deadline, "server did not start"
+            time.sleep(0.02)
+        port = server.servers[0].sockets[0].getsockname()[1]
+        p: Pipeline = app.state.pipeline
+        p.step(src.batches[0])
+        with connect(f"ws://127.0.0.1:{port}/ws/traffic") as ws:
+            ws.recv(timeout=5)
+            assert len(p._subscribers) == 1
+        deadline = time.monotonic() + 3
+        while p._subscribers and time.monotonic() < deadline:
+            time.sleep(0.02)
+        assert not p._subscribers, "the handler never noticed the disconnect"
+    finally:
+        server.should_exit = True
+        thread.join(timeout=5)
+        assert not thread.is_alive(), "server did not stop with a client connected"
 
 
 def test_prometheus_metrics(sim: Path) -> None:
