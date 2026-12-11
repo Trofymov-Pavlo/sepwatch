@@ -23,7 +23,7 @@ from sepwatch.ingest.cleaning import Cleaner
 from sepwatch.models import AlertStatus, Batch
 from sepwatch.prediction.base import Predictor
 from sepwatch.prediction.registry import make_predictor
-from sepwatch.snapshot import SCHEMA_VERSION, alert_payload, tracks_payload
+from sepwatch.snapshot import SCHEMA_VERSION, alert_payload, prediction_paths, tracks_payload
 from sepwatch.tracking.tracker import Tracker
 
 log = logging.getLogger(__name__)
@@ -59,6 +59,7 @@ class Pipeline:
         self.alerts = AlertManager(settings.alert_confirm_cycles, settings.alert_resolve_cycles)
         self.predictor: Predictor = make_predictor(settings.predictor, settings.model_dir)
         self.times = self.detector.sample_times(settings.detection_step_s)
+        self._compare_predictors: dict[str, Predictor] = {}  # loaded on demand (SW-078)
         self.stats = CycleStats()
         self.history: deque[dict[str, Any]] = deque(maxlen=2000)  # closed alerts
         self.last_snapshot: dict[str, Any] | None = None
@@ -70,6 +71,24 @@ class Pipeline:
     def set_predictor(self, name: str) -> None:
         self.predictor = make_predictor(name, self.settings.model_dir)
         log.info("predictor changed", extra={"predictor": self.predictor.name})
+
+    def compare(
+        self, icao24: str, names: list[str], horizons: np.ndarray
+    ) -> dict[str, list[list[float]]] | None:
+        """Predicted path of one track with several predictors, on the last cycle (SW-078).
+
+        None if the track is unknown. Cheap enough to call every cycle for one aircraft.
+        """
+        track = self.tracker.tracks.get(icao24)
+        if track is None:
+            return None
+        paths = {}
+        for name in names:
+            if name not in self._compare_predictors:
+                self._compare_predictors[name] = make_predictor(name, self.settings.model_dir)
+            traj = self._compare_predictors[name].predict([track], self.tracker.t, horizons)
+            paths[name] = prediction_paths(traj)[0]
+        return paths
 
     def reset(self) -> None:
         """Called when time jumps backwards (replay seek or loop)."""

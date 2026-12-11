@@ -272,6 +272,22 @@ aside {
   padding: 0 6px;
 }
 
+.track .compare {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin: 10px 0 6px;
+}
+
+.track .compare select {
+  width: 130px;
+}
+
+.track .legend {
+  margin: 6px 0;
+  font-weight: 700;
+}
+
 .filters label {
   display: flex;
   justify-content: space-between;

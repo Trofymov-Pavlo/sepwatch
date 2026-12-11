@@ -19,5 +19,9 @@ export const api = {
   predictor: () => req<{ active: string; available: string[] }>('/api/predictor'),
   setPredictor: (name: string) =>
     req<{ active: string }>('/api/predictor', { method: 'POST', body: JSON.stringify({ name }) }),
+  predictions: (id: string, names: string[]) =>
+    req<{ t: number; horizons: number[]; paths: Record<string, [number, number, number][]> }>(
+      `/api/tracks/${id}/predictions?${names.map((n) => `names=${encodeURIComponent(n)}`).join('&')}`,
+    ),
   ack: (id: number) => req<{ ok: boolean }>(`/api/alerts/${id}/ack`, { method: 'POST' }),
 }

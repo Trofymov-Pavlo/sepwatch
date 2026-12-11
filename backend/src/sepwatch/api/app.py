@@ -7,9 +7,10 @@ import contextlib
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
-from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
+import numpy as np
+from fastapi import FastAPI, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import Response
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
@@ -146,6 +147,21 @@ def create_app(
                 for h, la, lo in zip(hist, lat, lon, strict=True)
             ],
         }
+
+    @app.get("/api/tracks/{icao24}/predictions")
+    async def track_predictions(
+        icao24: str, request: Request, names: Annotated[list[str], Query()]
+    ) -> dict[str, Any]:
+        """Same aircraft, several predictors: lets the display overlay them (SW-078)."""
+        p = pipe(request)
+        known = available(settings.model_dir)
+        if not names or any(n not in known for n in names):
+            raise HTTPException(422, f"names must be among {known}")
+        horizons = np.arange(0.0, 601.0, 30.0)
+        paths = p.compare(icao24.lower(), names, horizons)
+        if paths is None:
+            raise HTTPException(404, "unknown track")
+        return {"t": p.tracker.t, "horizons": horizons.tolist(), "paths": paths}
 
     @app.get("/api/replay")
     async def replay_info(request: Request) -> dict[str, Any]:

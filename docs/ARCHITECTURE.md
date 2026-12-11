@@ -180,6 +180,7 @@ Algorithme par cycle :
 | `GET /api/alerts?from&to&level` | REST | Historique des alertes |
 | `POST /api/alerts/{id}/ack` | REST | Acquitter une alerte |
 | `GET /api/tracks/{icao24}/history` | REST | Trajectoire passée d'un avion |
+| `GET /api/tracks/{icao24}/predictions?names=cv&names=gbm` | REST | Trajectoire prévue d'un avion avec plusieurs prédicteurs (superposition, SW-078) |
 | `GET /api/replay/sessions` | REST | Journées enregistrées disponibles |
 | `POST /api/replay/control` | REST | Lecture, pause, vitesse, saut temporel |
 | `POST /api/predictor` | REST | Changer de prédicteur à chaud |

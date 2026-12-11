@@ -72,6 +72,15 @@ export interface ReplayInfo {
   paused: boolean
 }
 
+/** One aircraft, two predictors: predicted paths as [lon, lat, FL] at each horizon (s). */
+export interface Comparison {
+  trackId: string
+  active: string
+  other: string
+  horizons: number[]
+  paths: Record<string, [number, number, number][]>
+}
+
 export interface Filters {
   flMin: number
   flMax: number

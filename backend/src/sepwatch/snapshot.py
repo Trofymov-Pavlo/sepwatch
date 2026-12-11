@@ -44,6 +44,15 @@ def uncertainty_cones(traj: TrajectoryBatch) -> list[list[list[float]]] | None:
     ]
 
 
+def prediction_paths(traj: TrajectoryBatch) -> list[list[list[float]]]:
+    """Predicted path of each track as [lon, lat, FL] per horizon, for display (SW-078)."""
+    n, h = traj.pos.shape[:2]
+    lat, lon = lv95_to_wgs84(traj.pos[..., 0].ravel(), traj.pos[..., 1].ravel())
+    lat, lon = np.reshape(lat, (n, h)), np.reshape(lon, (n, h))
+    fl = np.round(m_to_ft(traj.pos[..., 2]) / 100.0)
+    return [[[_r(lon[i, j]), _r(lat[i, j]), float(fl[i, j])] for j in range(h)] for i in range(n)]
+
+
 def tracks_payload(tracks: list[Track], t0: float, traj: TrajectoryBatch) -> list[dict[str, Any]]:
     if not tracks:
         return []

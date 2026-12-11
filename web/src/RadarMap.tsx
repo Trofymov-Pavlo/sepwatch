@@ -3,7 +3,8 @@ import DeckGL from '@deck.gl/react'
 import { IconLayer, LineLayer, PathLayer, PolygonLayer, ScatterplotLayer, TextLayer } from '@deck.gl/layers'
 import type { PickingInfo, MapViewState } from '@deck.gl/core'
 import { Map } from 'react-map-gl/maplibre'
-import type { Alert, Filters, Snapshot, Track } from './types'
+import { COMPARE_COLORS } from './colors'
+import type { Alert, Comparison, Filters, Snapshot, Track } from './types'
 import type { Timing } from './useTraffic'
 
 const MAP_STYLE = 'https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json'
@@ -61,9 +62,33 @@ interface Props {
   filters: Filters
   selectedTrack: string | null
   selectedAlert: number | null
+  comparison: Comparison | null
   viewState: MapViewState
   onViewState: (v: MapViewState) => void
   onSelectTrack: (id: string | null) => void
+}
+
+const hexToRgb = (h: string): [number, number, number] => [
+  parseInt(h.slice(1, 3), 16),
+  parseInt(h.slice(3, 5), 16),
+  parseInt(h.slice(5, 7), 16),
+]
+
+/** Dashed polyline as short segments (every other fifth of each leg is drawn). */
+function dashed(path: [number, number][]): { from: [number, number]; to: [number, number] }[] {
+  const out: { from: [number, number]; to: [number, number] }[] = []
+  const parts = 6
+  for (let i = 0; i + 1 < path.length; i++) {
+    const [a, b] = [path[i], path[i + 1]]
+    for (let k = 0; k < parts; k += 2) {
+      const [s, e] = [k / parts, (k + 1) / parts]
+      out.push({
+        from: [a[0] + (b[0] - a[0]) * s, a[1] + (b[1] - a[1]) * s],
+        to: [a[0] + (b[0] - a[0]) * e, a[1] + (b[1] - a[1]) * e],
+      })
+    }
+  }
+  return out
 }
 
 interface DisplayTrack extends Track {
@@ -127,6 +152,24 @@ export function RadarMap(p: Props) {
       (filters.uncertainty === 'all' ||
         (filters.uncertainty === 'focus' && (t.level !== null || t.id === p.selectedTrack))),
   )
+
+  // predicted paths of the selected aircraft with two predictors, glued to its symbol (SW-078)
+  const sel = p.comparison ? byId.get(p.comparison.trackId) : undefined
+  const compare = (() => {
+    if (!p.comparison || !sel) return null
+    const anchored = (name: string): [number, number][] => {
+      const path = p.comparison?.paths[name] ?? []
+      if (path.length === 0) return []
+      const [dx, dy] = [sel.pos[0] - path[0][0], sel.pos[1] - path[0][1]]
+      return path.map(([lon, lat]) => [lon + dx, lat + dy])
+    }
+    return { active: anchored(p.comparison.active), other: anchored(p.comparison.other), c: p.comparison }
+  })()
+  const markerAt = (path: [number, number][], name: string, color: string) =>
+    [120, 300].flatMap((h) => {
+      const k = compare?.c.horizons.indexOf(h) ?? -1
+      return k >= 0 && path[k] ? [{ pos: path[k], color: hexToRgb(color), name, h }] : []
+    })
 
   const layers = [
     new PolygonLayer<DisplayTrack>({
@@ -247,6 +290,55 @@ export function RadarMap(p: Props) {
       fontFamily: 'ui-monospace, Menlo, monospace',
       characterSet: 'auto', // the default set has no '·'
     }),
+    ...(compare
+      ? [
+          new PathLayer<[number, number][]>({
+            id: 'compare-active',
+            data: [compare.active],
+            getPath: (d) => d,
+            getColor: [...hexToRgb(COMPARE_COLORS.active), 230],
+            getWidth: 2.5,
+            widthUnits: 'pixels',
+            updateTriggers: { getPath: now },
+          }),
+          new LineLayer<{ from: [number, number]; to: [number, number] }>({
+            id: 'compare-other',
+            data: dashed(compare.other),
+            getSourcePosition: (d) => d.from,
+            getTargetPosition: (d) => d.to,
+            getColor: [...hexToRgb(COMPARE_COLORS.other), 230],
+            getWidth: 2.5,
+            updateTriggers: { getSourcePosition: now, getTargetPosition: now },
+          }),
+          new ScatterplotLayer<ReturnType<typeof markerAt>[number]>({
+            id: 'compare-markers',
+            data: [
+              ...markerAt(compare.active, compare.c.active, COMPARE_COLORS.active),
+              ...markerAt(compare.other, compare.c.other, COMPARE_COLORS.other),
+            ],
+            getPosition: (d) => d.pos,
+            getRadius: 4,
+            radiusUnits: 'pixels',
+            getFillColor: (d) => [...d.color, 255],
+            updateTriggers: { getPosition: now },
+          }),
+          new TextLayer<ReturnType<typeof markerAt>[number]>({
+            id: 'compare-labels',
+            data: [
+              ...markerAt(compare.active, compare.c.active, COMPARE_COLORS.active),
+              ...markerAt(compare.other, compare.c.other, COMPARE_COLORS.other),
+            ].filter((d) => d.h === 300),
+            getPosition: (d) => d.pos,
+            getText: (d) => d.name.toUpperCase(),
+            getColor: (d) => [...d.color, 255],
+            getSize: 11,
+            getPixelOffset: [8, -8],
+            getTextAnchor: 'start',
+            fontFamily: 'ui-monospace, Menlo, monospace',
+            updateTriggers: { getPosition: now },
+          }),
+        ]
+      : []),
     new IconLayer<DisplayTrack>({
       id: 'aircraft',
       data: tracks,

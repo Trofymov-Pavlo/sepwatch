@@ -115,6 +115,43 @@ def test_api_endpoints(sim: Path) -> None:
             assert snap["schema_version"] == 1
 
 
+def test_prediction_overlay_endpoint(sim: Path) -> None:
+    settings = Settings(replay_path=sim, replay_speed=0, predictor="ctrv")
+    src = ReplaySource(frame_to_batches(read_dir(sim / "synthetic.parquet")), speed=0)
+    app = create_app(settings, source=src, autostart=False)
+    with TestClient(app) as client:
+        p: Pipeline = app.state.pipeline
+        for b in src.batches[:40]:
+            p.step(b)
+        tr = p.last_snapshot["tracks"][0]  # type: ignore[index]
+        url = f"/api/tracks/{tr['id']}/predictions"
+        r = client.get(url, params={"names": ["cv", "ctrv"]})
+        assert r.status_code == 200
+        body = r.json()
+        assert body["horizons"][0] == 0.0 and body["horizons"][-1] == 600.0
+        assert set(body["paths"]) == {"cv", "ctrv"}
+        for path in body["paths"].values():
+            assert len(path) == len(body["horizons"])
+            # the first point is the aircraft itself, whatever the predictor
+            assert path[0][:2] == pytest.approx([tr["lon"], tr["lat"]], abs=2e-4)
+        # the predictors really differ, on an aircraft that is turning
+        gaps = []
+        for other in p.last_snapshot["tracks"]:  # type: ignore[index]
+            both = client.get(
+                f"/api/tracks/{other['id']}/predictions", params={"names": ["cv", "ctrv"]}
+            ).json()["paths"]
+            gaps.append(
+                max(
+                    abs(a - b)
+                    for a, b in zip(both["cv"][-1][:2], both["ctrv"][-1][:2], strict=True)
+                )
+            )
+        assert max(gaps) > 0.01  # degrees, about 1 km
+        assert client.get("/api/tracks/nope/predictions", params={"names": "cv"}).status_code == 404
+        assert client.get(url, params={"names": "zzz"}).status_code == 422
+        assert client.get(url).status_code == 422
+
+
 def test_websocket_disconnect_while_idle(sim: Path) -> None:
     """A client leaving while no snapshot is flowing (replay paused) must be released.
 

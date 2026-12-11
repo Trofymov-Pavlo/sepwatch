@@ -3,6 +3,7 @@ import { FlyToInterpolator, type MapViewState } from '@deck.gl/core'
 import { INITIAL_VIEW, RadarMap } from './RadarMap'
 import { AlertPanel, FilterPanel, ReplayBar, TopBar, TrackPanel } from './Panels'
 import type { Alert, Filters } from './types'
+import { useComparison } from './useComparison'
 import { useTraffic } from './useTraffic'
 
 export default function App() {
@@ -10,9 +11,11 @@ export default function App() {
   const [filters, setFilters] = useState<Filters>({ flMin: 0, flMax: 450, search: '', leaderMin: 2, uncertainty: 'focus' })
   const [selectedTrack, setSelectedTrack] = useState<string | null>(null)
   const [selectedAlert, setSelectedAlert] = useState<number | null>(null)
+  const [compareWith, setCompareWith] = useState<string | null>(null)
   const [viewState, setViewState] = useState<MapViewState>(INITIAL_VIEW)
 
   const track = snap?.tracks.find((t) => t.id === selectedTrack) ?? null
+  const comparison = useComparison(selectedTrack, snap?.predictor, compareWith, snap?.t)
 
   const focusAlert = (a: Alert) => {
     setSelectedAlert(a.id)
@@ -39,6 +42,7 @@ export default function App() {
             filters={filters}
             selectedTrack={selectedTrack}
             selectedAlert={selectedAlert}
+            comparison={comparison}
             viewState={viewState}
             onViewState={setViewState}
             onSelectTrack={setSelectedTrack}
@@ -48,7 +52,16 @@ export default function App() {
         </div>
         <aside>
           <AlertPanel alerts={snap?.alerts ?? []} selected={selectedAlert} onSelect={focusAlert} />
-          {track && <TrackPanel track={track} onClose={() => setSelectedTrack(null)} />}
+          {track && (
+            <TrackPanel
+              track={track}
+              active={snap?.predictor}
+              compareWith={compareWith}
+              onCompare={setCompareWith}
+              comparison={comparison}
+              onClose={() => setSelectedTrack(null)}
+            />
+          )}
           <FilterPanel filters={filters} onChange={setFilters} />
         </aside>
       </main>

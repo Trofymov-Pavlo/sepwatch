@@ -43,7 +43,7 @@ OpenSky / replay ─► nettoyage ─► Kalman 3D (LV95) ─► prédiction (CV
 - **Détection** : pré-filtre KD-tree, puis calcul **exact** de la perte de séparation entre deux échantillons (inégalité quadratique à l'horizontale, linéaire à la verticale). Aucun conflit n'est manqué entre deux pas de temps.
 - **Alertes** : confirmation sur 2 cycles et résolution sur 3, pour éviter le clignotement. Passage de MTCD à STCA dans la même alerte, acquittement, et vérité terrain calculée après coup (vraie ou fausse alerte).
 - **Replay** : le mode live et le mode replay passent par exactement le même pipeline. On peut faire une démo à toute heure et évaluer dans les conditions réelles.
-- **Interface** : React, MapLibre et deck.gl ; leader lines, étiquettes, liens de conflit, point de CPA, liste des alertes, barre de replay, choix du prédicteur à chaud.
+- **Interface** : React, MapLibre et deck.gl ; leader lines, étiquettes, liens de conflit, point de CPA, liste des alertes, barre de replay, choix du prédicteur à chaud, et superposition des trajectoires prévues par deux prédicteurs pour un avion sélectionné (trait plein et pointillés, écart à 2 et 5 min).
 
 Architecture complète : [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Backlog : [docs/BACKLOG.md](docs/BACKLOG.md).
 

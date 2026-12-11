@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react'
+import { Fragment, useEffect, useState } from 'react'
 import { api } from './api'
-import type { Alert, Filters, ReplayInfo, Snapshot, Track } from './types'
+import { COMPARE_COLORS } from './colors'
+import type { Alert, Comparison, Filters, ReplayInfo, Snapshot, Track } from './types'
 import type { ConnState } from './useTraffic'
 
 export const fmtTime = (t: number) => new Date(t * 1000).toISOString().slice(11, 19) + 'Z'
@@ -108,7 +109,37 @@ export function AlertPanel({
 }
 
 // ------------------------------------------------------------------ track details
-export function TrackPanel({ track, onClose }: { track: Track; onClose: () => void }) {
+/** Distance in NM between the two predicted paths at horizon `h` seconds. */
+function gapNm(c: Comparison, h: number): number | null {
+  const k = c.horizons.indexOf(h)
+  const a = c.paths[c.active]?.[k]
+  const b = c.paths[c.other]?.[k]
+  if (!a || !b) return null
+  const dy = (a[1] - b[1]) * 111_320
+  const dx = (a[0] - b[0]) * 111_320 * Math.cos((a[1] * Math.PI) / 180)
+  return Math.hypot(dx, dy) / 1852
+}
+
+export function TrackPanel({
+  track,
+  active,
+  compareWith,
+  onCompare,
+  comparison,
+  onClose,
+}: {
+  track: Track
+  active: string | undefined
+  compareWith: string | null
+  onCompare: (name: string | null) => void
+  comparison: Comparison | null
+  onClose: () => void
+}) {
+  const [available, setAvailable] = useState<string[]>([])
+  useEffect(() => {
+    api.predictor().then((p) => setAvailable(p.available)).catch(() => setAvailable([]))
+  }, [])
+  const choices = available.filter((n) => n !== active)
   return (
     <section className="panel track">
       <h2>
@@ -130,6 +161,36 @@ export function TrackPanel({ track, onClose }: { track: Track; onClose: () => vo
         <dt>Statut</dt>
         <dd>{track.status}</dd>
       </dl>
+      <label className="compare" title="Superpose la trajectoire prévue par un second prédicteur">
+        Comparer avec
+        <select value={compareWith && compareWith !== active ? compareWith : ''} onChange={(e) => onCompare(e.target.value || null)}>
+          <option value="">aucun</option>
+          {choices.map((n) => (
+            <option key={n} value={n}>
+              {n.toUpperCase()}
+            </option>
+          ))}
+        </select>
+      </label>
+      {comparison && (
+        <>
+          <p className="legend">
+            <span style={{ color: COMPARE_COLORS.active }}>━━ {comparison.active.toUpperCase()}</span>{' '}
+            <span style={{ color: COMPARE_COLORS.other }}>╌╌ {comparison.other.toUpperCase()}</span>
+          </p>
+          <dl>
+            {[120, 300].map((h) => {
+              const g = gapNm(comparison, h)
+              return g === null ? null : (
+                <Fragment key={h}>
+                  <dt>Écart à {h / 60} min</dt>
+                  <dd>{g.toFixed(1)} NM</dd>
+                </Fragment>
+              )
+            })}
+          </dl>
+        </>
+      )}
     </section>
   )
 }
