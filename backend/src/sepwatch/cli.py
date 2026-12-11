@@ -107,6 +107,29 @@ def simulate(
     log.info("synthetic traffic written", extra={"path": str(path)})
 
 
+@app.command()
+def bench(
+    model: Annotated[Path, typer.Option(help="Model directory")] = Path("../models"),
+    docs: Annotated[Path, typer.Option(help="Where loadtest.json goes")] = Path("../docs"),
+    cycles: int = 12,
+) -> None:
+    """Load test: cycle latency for 150, 500 and 1500 aircraft (SW-082)."""
+    import json
+
+    from sepwatch.bench import report
+    from sepwatch.ml.evaluate import render_markdown
+
+    setup_logging()
+    logging.getLogger("sepwatch").setLevel(logging.WARNING)
+    rows = report(model, cycles=cycles)
+    (docs / "loadtest.json").write_text(json.dumps(rows, indent=2))
+    ev = docs / "evaluation.json"
+    if ev.exists():  # refresh the report with the new latencies
+        (docs / "EVALUATION.md").write_text(render_markdown(json.loads(ev.read_text()), rows))
+    for r in rows:
+        log.warning("bench", extra=r)
+
+
 ml = typer.Typer(no_args_is_help=True, help="Machine learning pipeline (SW-090..SW-097)")
 app.add_typer(ml, name="ml")
 
@@ -143,6 +166,27 @@ def ml_train(
     if set(train_days.split(",")) & set(val_days.split(",")):
         raise typer.BadParameter("train and validation days must be disjoint")
     train(tr, va, out)
+
+
+@ml.command("train-quantiles")
+def ml_train_quantiles(
+    train_days: Annotated[str, typer.Option(help="Comma separated day names")],
+    val_days: Annotated[str, typer.Option(help="Comma separated day names (calibration)")],
+    dataset: Annotated[Path, typer.Option()] = Path("data/processed/dataset.parquet"),
+    out: Annotated[Path, typer.Option()] = Path("../models/gbm"),
+) -> None:
+    """Train the p10 / p90 models and their conformal calibration (SW-095)."""
+    import polars as pl
+
+    from sepwatch.ml.gbm import train_quantiles
+
+    setup_logging()
+    if set(train_days.split(",")) & set(val_days.split(",")):
+        raise typer.BadParameter("train and validation days must be disjoint")
+    df = pl.read_parquet(dataset)
+    tr = df.filter(pl.col("day").is_in(train_days.split(",")))
+    va = df.filter(pl.col("day").is_in(val_days.split(",")))
+    train_quantiles(tr, va, out)
 
 
 @ml.command("evaluate")

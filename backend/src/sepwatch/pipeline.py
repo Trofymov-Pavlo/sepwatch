@@ -7,6 +7,7 @@ import contextlib
 import logging
 import time
 from collections import deque
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
@@ -51,6 +52,8 @@ class Pipeline:
                 sep_v_ft=settings.sep_vertical_ft,
                 stca_horizon_s=settings.stca_horizon_s,
                 mtcd_horizon_s=settings.mtcd_horizon_s,
+                probability_threshold=settings.conflict_probability_threshold,
+                mc_samples=settings.mc_samples,
             )
         )
         self.alerts = AlertManager(settings.alert_confirm_cycles, settings.alert_resolve_cycles)
@@ -60,6 +63,7 @@ class Pipeline:
         self.history: deque[dict[str, Any]] = deque(maxlen=2000)  # closed alerts
         self.last_snapshot: dict[str, Any] | None = None
         self._subscribers: set[asyncio.Queue[dict[str, Any]]] = set()
+        self.cycle_hooks: list[Callable[[dict[str, Any]], None]] = []  # e.g. metrics
         self._task: asyncio.Task[None] | None = None
 
     # ------------------------------------------------------------------ control
@@ -181,6 +185,8 @@ class Pipeline:
                 log.exception("cycle failed")
                 continue
             log.debug("cycle", extra={k: snap["stats"][k] for k in ("cycle", "tracks")})
+            for hook in self.cycle_hooks:
+                hook(snap)
             for q in list(self._subscribers):
                 if q.full():
                     q.get_nowait()  # slow client: drop the oldest snapshot
