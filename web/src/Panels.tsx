@@ -156,6 +156,14 @@ export function FilterPanel({ filters, onChange }: { filters: Filters; onChange:
           <option value={5}>5 min</option>
         </select>
       </label>
+      <label title="Couloir p10–p90 prévu à 5 min (prédicteur GBM avec quantiles)">
+        Incertitude
+        <select value={filters.uncertainty} onChange={(e) => onChange({ ...filters, uncertainty: e.target.value as Filters['uncertainty'] })}>
+          <option value="off">aucune</option>
+          <option value="focus">sélection et conflits</option>
+          <option value="all">tous</option>
+        </select>
+      </label>
     </section>
   )
 }

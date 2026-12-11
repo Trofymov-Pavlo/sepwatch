@@ -93,3 +93,28 @@ def test_registry(tmp_path) -> None:  # type: ignore[no-untyped-def]
     assert make_predictor("gbm", tmp_path).name == "ctrv"  # no model -> fallback
     with pytest.raises(ValueError):
         make_predictor("nope", tmp_path)
+
+
+def test_uncertainty_cone_widens_with_horizon() -> None:
+    from sepwatch.geo.projection import wgs84_to_lv95
+    from sepwatch.snapshot import CONE_HORIZONS, uncertainty_cones
+
+    times = np.arange(0.0, 601.0, 10.0)
+    x0, y0 = 2_650_000.0, 1_200_000.0
+    pos = np.stack([x0 + 200 * times, np.full_like(times, y0), np.full_like(times, 9000.0)], -1)
+    sigma = np.zeros((1, len(times), 3))
+    sigma[0, :, 0] = sigma[0, :, 1] = 2.0 * times  # 2 m of sigma per second of horizon
+    traj = TrajectoryBatch(["a"], 0.0, times, pos[None], sigma=sigma, along=np.array([[1.0, 0]]))
+    cones = uncertainty_cones(traj)
+    assert cones is not None and len(cones[0]) == 2 * len(CONE_HORIZONS) + 1
+    ring = np.array(cones[0])
+    _, y = wgs84_to_lv95(ring[:, 1], ring[:, 0])
+    c = len(CONE_HORIZONS)
+    width = np.abs(y[:c] - y[::-1][:c])  # left side vs right side, same horizon
+    assert width[0] < 50  # starts at the aircraft
+    assert np.all(np.diff(width) > 0)
+    assert width[-1] == pytest.approx(2 * 1.2816 * 600, rel=0.02)  # p10-p90 at 5 min
+    # eastbound: the left side is north
+    assert y[c - 1] > y0
+    no_sigma = TrajectoryBatch(["a"], 0.0, times, pos[None])
+    assert uncertainty_cones(no_sigma) is None

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import DeckGL from '@deck.gl/react'
-import { IconLayer, LineLayer, PathLayer, ScatterplotLayer, TextLayer } from '@deck.gl/layers'
+import { IconLayer, LineLayer, PathLayer, PolygonLayer, ScatterplotLayer, TextLayer } from '@deck.gl/layers'
 import type { PickingInfo, MapViewState } from '@deck.gl/core'
 import { Map } from 'react-map-gl/maplibre'
 import type { Alert, Filters, Snapshot, Track } from './types'
@@ -121,7 +121,30 @@ export function RadarMap(p: Props) {
   const alertColor = (a: Alert): RGBA => (a.level === 'stca' ? C_STCA : C_MTCD)
   const leaderIdx = LEADER_INDEX[filters.leaderMin]
 
+  const cones = tracks.filter(
+    (t) =>
+      t.unc !== null &&
+      (filters.uncertainty === 'all' ||
+        (filters.uncertainty === 'focus' && (t.level !== null || t.id === p.selectedTrack))),
+  )
+
   const layers = [
+    new PolygonLayer<DisplayTrack>({
+      id: 'uncertainty',
+      data: cones,
+      getPolygon: (t) => (t.unc ?? []).map(([lon, lat]) => [lon + t.shift[0], lat + t.shift[1]]),
+      getFillColor: (t) => {
+        const c = colorOf(t)
+        return [c[0], c[1], c[2], 28]
+      },
+      getLineColor: (t) => {
+        const c = colorOf(t)
+        return [c[0], c[1], c[2], 90]
+      },
+      getLineWidth: 1,
+      lineWidthUnits: 'pixels',
+      updateTriggers: { getPolygon: now, getFillColor: [p.selectedTrack, alertLevel], getLineColor: [p.selectedTrack, alertLevel] },
+    }),
     new ScatterplotLayer<(typeof AIRPORTS)[number]>({
       id: 'airports',
       data: AIRPORTS,
@@ -215,7 +238,9 @@ export function RadarMap(p: Props) {
       id: 'cpa-label',
       data: alerts,
       getPosition: (a) => [(a.cpa_a[0] + a.cpa_b[0]) / 2, (a.cpa_a[1] + a.cpa_b[1]) / 2],
-      getText: (a) => `${Math.round(a.t_los)}s · ${a.d_h_min_nm.toFixed(1)}NM`,
+      getText: (a) =>
+        `${Math.round(a.t_los)}s · ${a.d_h_min_nm.toFixed(1)}NM` +
+        (a.probability !== null ? ` · P${Math.round(a.probability * 100)}%` : ''),
       getColor: (a) => alertColor(a),
       getSize: 11,
       getPixelOffset: [0, -14],

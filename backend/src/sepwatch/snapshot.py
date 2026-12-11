@@ -15,10 +15,33 @@ from sepwatch.tracking.tracker import Track
 SCHEMA_VERSION = 1
 TRAIL_S = 120.0
 LEADER_HORIZONS = (60.0, 120.0, 300.0)
+CONE_HORIZONS = (0.0, 30.0, 60.0, 120.0, 180.0, 240.0, 300.0)
+Z_80 = 1.2816  # p10-p90 band = +/- 1.2816 sigma
 
 
 def _r(v: Any, n: int = 5) -> float:
     return round(float(v), n)
+
+
+def uncertainty_cones(traj: TrajectoryBatch) -> list[list[list[float]]] | None:
+    """p10-p90 corridor of each predicted track up to 5 min, as a [lon, lat] polygon (SW-079)."""
+    if traj.sigma is None or traj.along is None or not traj.ids:
+        return None
+    k = [int(np.argmin(np.abs(traj.horizons - h))) for h in CONE_HORIZONS]
+    c = traj.pos[:, k, :2]  # (N, C, 2)
+    sa, sc = Z_80 * traj.sigma[:, k, 0], Z_80 * traj.sigma[:, k, 1]
+    u = traj.along[:, None, :]
+    right = np.stack([u[..., 1], -u[..., 0]], axis=-1)
+    left_side = c - right * sc[..., None]
+    right_side = c + right * sc[..., None]
+    front = c[:, -1:] + u[:, 0:1] * sa[:, -1:, None]
+    ring = np.concatenate([left_side, front, right_side[:, ::-1]], axis=1)  # (N, R, 2)
+    lat, lon = lv95_to_wgs84(ring[..., 0].ravel(), ring[..., 1].ravel())
+    lat, lon = np.reshape(lat, ring.shape[:2]), np.reshape(lon, ring.shape[:2])
+    return [
+        [[_r(lon[n, r], 4), _r(lat[n, r], 4)] for r in range(ring.shape[1])]
+        for n in range(ring.shape[0])
+    ]
 
 
 def tracks_payload(tracks: list[Track], t0: float, traj: TrajectoryBatch) -> list[dict[str, Any]]:
@@ -32,6 +55,7 @@ def tracks_payload(tracks: list[Track], t0: float, traj: TrajectoryBatch) -> lis
     lead = traj.pos[:, h_idx, :]  # (N, L, 3)
     llat, llon = lv95_to_wgs84(lead[..., 0].ravel(), lead[..., 1].ravel())
     llat, llon = llat.reshape(lead.shape[:2]), llon.reshape(lead.shape[:2])
+    cones = uncertainty_cones(traj)
     out = []
     for k, tr in enumerate(tracks):
         trail = tr.trail(TRAIL_S)
@@ -58,6 +82,7 @@ def tracks_payload(tracks: list[Track], t0: float, traj: TrajectoryBatch) -> lis
                 "status": tr.status.value,
                 "trail": trail_ll,
                 "lead": [[_r(llon[k, j]), _r(llat[k, j])] for j in range(len(LEADER_HORIZONS))],
+                "unc": None if cones is None else cones[k],
             }
         )
     return out

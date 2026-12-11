@@ -7,7 +7,7 @@ import { useTraffic } from './useTraffic'
 
 export default function App() {
   const { snap, conn, timing } = useTraffic()
-  const [filters, setFilters] = useState<Filters>({ flMin: 0, flMax: 450, search: '', leaderMin: 2 })
+  const [filters, setFilters] = useState<Filters>({ flMin: 0, flMax: 450, search: '', leaderMin: 2, uncertainty: 'focus' })
   const [selectedTrack, setSelectedTrack] = useState<string | null>(null)
   const [selectedAlert, setSelectedAlert] = useState<number | null>(null)
   const [viewState, setViewState] = useState<MapViewState>(INITIAL_VIEW)

@@ -16,6 +16,7 @@ export interface Track {
   status: 'confirmed' | 'coasting'
   trail: [number, number][] // [lon, lat]
   lead: [number, number][] // predicted [lon, lat] at 1, 2, 5 min
+  unc: [number, number][] | null // p10-p90 corridor up to 5 min, polygon [lon, lat] (gbm only)
 }
 
 export interface Alert {
@@ -76,4 +77,5 @@ export interface Filters {
   flMax: number
   search: string
   leaderMin: 1 | 2 | 5
+  uncertainty: 'off' | 'focus' | 'all' // focus: selected aircraft and aircraft in conflict
 }
