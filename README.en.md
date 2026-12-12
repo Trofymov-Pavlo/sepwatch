@@ -85,6 +85,9 @@ uv run sepwatch ml build-dataset data/processed/sim/day*
 uv run sepwatch ml train --train-days day1,...,day6 --val-days day7
 uv run sepwatch ml train-quantiles --train-days day1,...,day6 --val-days day7
 uv run sepwatch ml evaluate data/processed/sim/day8 data/processed/sim/day9
+# conflicts injected by time-shifting recorded flights (for real data)
+uv run sepwatch ml inject data/raw/date=2026-12-20 data/raw/date=2026-12-21
+uv run sepwatch ml evaluate data/processed/injected/date=2026-12-20 data/processed/injected/date=2026-12-21
 ```
 
 `sepwatch bench` measures the cycle time from 150 to 1500 aircraft. `docker compose --profile monitoring up` adds Prometheus and a Grafana dashboard (http://localhost:3000).

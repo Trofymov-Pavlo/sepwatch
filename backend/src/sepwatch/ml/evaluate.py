@@ -433,21 +433,24 @@ def render_markdown(
                 f"{r['recall']:.2f} | {r['false_alerts_per_h']} | "
                 f"{pct(r['false_alerts_per_h'], c['cv']['false_alerts_per_h'])} | {lead} |"
             )
-        lines += [
-            "",
-            L(
-                "Le rappel reste à 100 % parce que les conflits injectés par le simulateur sont "
-                "des trajectoires droites, donc certaines. Le vrai prix d'un seuil élevé est "
-                "l'**anticipation** : l'alerte arrive quand l'incertitude s'est assez réduite, "
-                "donc plus tard. Le choix du seuil est un compromis opérationnel entre fausses "
-                "alertes et préavis, à faire avec des contrôleurs.",
-                "Recall stays at 100% because the conflicts injected by the simulator are "
-                "straight trajectories, so they are certain. The real cost of a high threshold "
-                "is the **lead time**: the alert only comes once the uncertainty has shrunk "
-                "enough, so later. Choosing the threshold is an operational trade-off between "
-                "false alerts and warning time, to be made with controllers.",
-            ),
-        ]
+        # only true when nothing was missed: injected recorded flights are not straight lines
+        if all(r["recall"] == 1.0 for r in prob):
+            lines += [
+                "",
+                L(
+                    "Le rappel reste à 100 % parce que les conflits injectés par le simulateur "
+                    "sont "
+                    "des trajectoires droites, donc certaines. Le vrai prix d'un seuil élevé est "
+                    "l'**anticipation** : l'alerte arrive quand l'incertitude s'est assez réduite, "
+                    "donc plus tard. Le choix du seuil est un compromis opérationnel entre fausses "
+                    "alertes et préavis, à faire avec des contrôleurs.",
+                    "Recall stays at 100% because the conflicts injected by the simulator are "
+                    "straight trajectories, so they are certain. The real cost of a high threshold "
+                    "is the **lead time**: the alert only comes once the uncertainty has shrunk "
+                    "enough, so later. Choosing the threshold is an operational trade-off between "
+                    "false alerts and warning time, to be made with controllers.",
+                ),
+            ]
     lines += [
         "",
         L("## Erreur de trajectoire horizontale (m)", "## Horizontal trajectory error (m)"),

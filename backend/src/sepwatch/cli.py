@@ -134,6 +134,39 @@ ml = typer.Typer(no_args_is_help=True, help="Machine learning pipeline (SW-090..
 app.add_typer(ml, name="ml")
 
 
+@ml.command("inject")
+def ml_inject(
+    days: Annotated[list[Path], typer.Argument(help="Recorded days (test set)")],
+    out: Annotated[Path, typer.Option(help="One subdirectory per day is written here")] = Path(
+        "data/processed/injected"
+    ),
+    conflicts: Annotated[int, typer.Option(help="Conflicts to inject, all days together")] = 500,
+    near: Annotated[int, typer.Option(help="Near misses (5-8 NM), all days together")] = 500,
+    seed: int = 42,
+) -> None:
+    """Shift recorded flights in time to create conflicts with a known ground truth (SW-096)."""
+    from sepwatch.ml.inject import inject_day
+
+    setup_logging()
+    if len({d.name for d in days}) != len(days):
+        raise typer.BadParameter("day directories must have distinct names")
+    left, left_near = conflicts, near
+    for n, day in enumerate(days):
+        rest = len(days) - n  # spread what is still missing over the remaining days
+        done = inject_day(day, out / day.name, -(-left // rest), -(-left_near // rest), seed + n)
+        found = sum(i.is_conflict for i in done)
+        left, left_near = left - found, left_near - (len(done) - found)
+        log.info(
+            "day injected",
+            extra={"day": day.name, "conflicts": found, "near_misses": len(done) - found},
+        )
+    if left > 0 or left_near > 0:
+        log.warning(
+            "not enough flights: add days",
+            extra={"missing_conflicts": left, "missing_near_misses": left_near},
+        )
+
+
 @ml.command("build-dataset")
 def ml_build_dataset(
     days: Annotated[list[Path], typer.Argument(help="Directories, one per day of recordings")],
