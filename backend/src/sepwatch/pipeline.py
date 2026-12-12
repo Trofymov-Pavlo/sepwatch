@@ -25,6 +25,7 @@ from sepwatch.models import AlertStatus, Batch
 from sepwatch.prediction.base import Predictor
 from sepwatch.prediction.registry import make_predictor
 from sepwatch.snapshot import SCHEMA_VERSION, alert_payload, prediction_paths, tracks_payload
+from sepwatch.stats_history import StatsHistory
 from sepwatch.tracking.tracker import Tracker
 
 log = logging.getLogger(__name__)
@@ -64,6 +65,7 @@ class Pipeline:
         self.times = self.detector.sample_times(settings.detection_step_s)
         self._compare_predictors: dict[str, Predictor] = {}  # loaded on demand (SW-078)
         self.stats = CycleStats()
+        self.stats_history = StatsHistory()  # survives replay loops and seeks
         self.history: deque[dict[str, Any]] = deque(maxlen=2000)  # closed alerts
         self.last_snapshot: dict[str, Any] | None = None
         self._subscribers: set[asyncio.Queue[dict[str, Any]]] = set()
@@ -130,6 +132,9 @@ class Pipeline:
         candidates = self.detector.detect(traj)
         t = lap("detect", t)
         active = self.alerts.update(candidates, batch.t)
+        for al in active:
+            al.predictor = al.predictor or self.predictor.name
+        self.stats_history.record(batch.t, len(tracks), active)
         self._observe_outcomes(batch.t)
         for closed in self.alerts.drain_closed():
             self._close(closed)
@@ -179,6 +184,8 @@ class Pipeline:
         al.outcome = al.outcome or "false_alert"
         self.stats.outcomes[al.outcome] = self.stats.outcomes.get(al.outcome, 0) + 1
         self.history.append(alert_payload(al, {}))
+        if al.predictor is not None:
+            self.stats_history.close(al.predictor, al.outcome)
 
     def stats_payload(self) -> dict[str, Any]:
         out: dict[str, Any] = {

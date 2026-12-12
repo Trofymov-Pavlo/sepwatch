@@ -1,4 +1,4 @@
-import type { ReplayInfo, Zone } from './types'
+import type { ReplayInfo, StatsHistory, Zone } from './types'
 
 async function req<T>(path: string, init?: RequestInit): Promise<T> {
   const r = await fetch(path, {
@@ -19,6 +19,7 @@ export const api = {
   predictor: () => req<{ active: string; available: string[] }>('/api/predictor'),
   setPredictor: (name: string) =>
     req<{ active: string }>('/api/predictor', { method: 'POST', body: JSON.stringify({ name }) }),
+  statsHistory: () => req<StatsHistory>('/api/stats/history'),
   zones: () => req<{ default_sep_h_nm: number; zones: Zone[] }>('/api/zones'),
   predictions: (id: string, names: string[]) =>
     req<{ t: number; horizons: number[]; paths: Record<string, [number, number, number][]> }>(

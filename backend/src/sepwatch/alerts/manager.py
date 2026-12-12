@@ -37,6 +37,7 @@ class Alert:
     observed_min_h_nm: float | None = None
     observed_v_at_min_ft: float | None = None
     outcome: str | None = None
+    predictor: str | None = None  # the one that raised it
     history: list[tuple[float, float, float]] = field(default_factory=list)  # (t, t_los, d_min)
 
     @property

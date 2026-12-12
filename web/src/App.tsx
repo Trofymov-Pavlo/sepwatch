@@ -3,6 +3,7 @@ import { FlyToInterpolator, type MapViewState } from '@deck.gl/core'
 import { INITIAL_VIEW, RadarMap } from './RadarMap'
 import { AlertPanel, FilterPanel, ReplayBar, TopBar, TrackPanel } from './Panels'
 import { api } from './api'
+import { StatsPage } from './Stats'
 import type { Alert, Filters, Zone } from './types'
 import { useComparison } from './useComparison'
 import { useTraffic } from './useTraffic'
@@ -15,6 +16,7 @@ export default function App() {
   const [zones, setZones] = useState<Zone[]>([])
   const [compareWith, setCompareWith] = useState<string | null>(null)
   const [viewState, setViewState] = useState<MapViewState>(INITIAL_VIEW)
+  const [showStats, setShowStats] = useState(false)
 
   useEffect(() => {
     api.zones().then((r) => setZones(r.zones)).catch(() => setZones([]))
@@ -39,8 +41,9 @@ export default function App() {
 
   return (
     <div className="app">
-      <TopBar snap={snap} conn={conn} />
+      <TopBar snap={snap} conn={conn} showStats={showStats} onToggleStats={() => setShowStats((v) => !v)} />
       <main>
+        {showStats && <StatsPage snap={snap} />}
         <div className="map">
           <RadarMap
             snap={snap}

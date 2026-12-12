@@ -103,6 +103,11 @@ def create_app(
     async def stats(request: Request) -> dict[str, Any]:
         return pipe(request).stats_payload()
 
+    @app.get("/api/stats/history")
+    async def stats_history(request: Request) -> dict[str, Any]:
+        """Series of the statistics page (SW-07A)."""
+        return pipe(request).stats_history.payload()
+
     @app.get("/api/alerts")
     async def alerts(
         request: Request,

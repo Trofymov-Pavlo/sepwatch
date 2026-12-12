@@ -8,7 +8,17 @@ export const fmtTime = (t: number) => new Date(t * 1000).toISOString().slice(11,
 const fmtSecs = (s: number) => (s < 60 ? `${Math.round(s)}s` : `${Math.floor(s / 60)}m${String(Math.round(s % 60)).padStart(2, '0')}`)
 
 // ------------------------------------------------------------------ top bar
-export function TopBar({ snap, conn }: { snap: Snapshot | null; conn: ConnState }) {
+export function TopBar({
+  snap,
+  conn,
+  showStats,
+  onToggleStats,
+}: {
+  snap: Snapshot | null
+  conn: ConnState
+  showStats: boolean
+  onToggleStats: () => void
+}) {
   const [pred, setPred] = useState<{ active: string; available: string[] } | null>(null)
   useEffect(() => {
     api.predictor().then(setPred).catch(() => setPred(null))
@@ -25,6 +35,7 @@ export function TopBar({ snap, conn }: { snap: Snapshot | null; conn: ConnState 
         <span className="sub">STCA / MTCD · espace aérien suisse</span>
       </div>
       <div className="kpis">
+        <button onClick={onToggleStats}>{showStats ? 'Radar' : 'Statistiques'}</button>
         <span className={`conn ${conn}`}>{conn === 'open' ? '● connecté' : conn === 'connecting' ? '○ connexion…' : '✕ déconnecté'}</span>
         {snap && (
           <>

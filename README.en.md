@@ -45,7 +45,7 @@ OpenSky / replay ─► cleaning ─► 3D Kalman (LV95) ─► prediction (CV /
 - **Detection**: KD-tree pre-filter, then an **exact** computation of the loss of separation between two samples (quadratic inequality horizontally, linear vertically). No conflict is missed between two time steps.
 - **Alerts**: confirmed over 2 cycles and resolved over 3, to avoid flickering. MTCD turns into STCA within the same alert; acknowledgement; ground truth computed afterwards (true or false alert).
 - **Replay**: live and replay go through exactly the same pipeline. A demo can be run at any time, and evaluation happens under real conditions.
-- **Interface**: React, MapLibre and deck.gl; leader lines, labels, conflict links, CPA point, alert list, replay bar, predictor switch on the fly, and an overlay of the paths predicted by two predictors for a selected aircraft (solid and dashed, gap at 2 and 5 min).
+- **Interface**: React, MapLibre and deck.gl; leader lines, labels, conflict links, CPA point, alert list, replay bar, predictor switch on the fly, and an overlay of the paths predicted by two predictors for a selected aircraft (solid and dashed, gap at 2 and 5 min). A statistics page shows the aircraft tracked, the pairs in alert and the outcome of the alerts per predictor.
 
 Full architecture: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) (in French). Backlog: [docs/BACKLOG.md](docs/BACKLOG.md) (in French).
 

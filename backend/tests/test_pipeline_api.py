@@ -137,6 +137,8 @@ def test_api_endpoints(sim: Path) -> None:
         assert client.get("/health").json()["status"] == "ok"
         assert client.get("/api/stats").json()["tracks"] > 0
         assert "active" in client.get("/api/alerts").json()
+        series = client.get("/api/stats/history").json()
+        assert series["tracks"] and series["alerts"]
         info = client.get("/api/replay").json()
         assert info["start"] < info["end"]
         r = client.post("/api/replay/control", json={"action": "speed", "value": 30})
