@@ -1,0 +1,781 @@
+{
+  "test_days": [
+    "day8",
+    "day9"
+  ],
+  "trajectory": [
+    {
+      "h": 15.0,
+      "n": 44261,
+      "cv_mean": 45.06021208303815,
+      "ctrv_mean": 48.87692187279633,
+      "gbm_mean": 33.504007352031465,
+      "cv_p95": 101.03392690714209,
+      "ctrv_p95": 146.97909438875263,
+      "gbm_p95": 54.308371574885754,
+      "cv_z_mean": 1.3366278857169118,
+      "gbm_z_mean": 1.1247447876668166
+    },
+    {
+      "h": 30.0,
+      "n": 43359,
+      "cv_mean": 96.34045074844494,
+      "ctrv_mean": 115.87848131057163,
+      "gbm_mean": 64.76291186201706,
+      "cv_p95": 338.2049093320748,
+      "ctrv_p95": 510.7361747887126,
+      "gbm_p95": 78.00825296943718,
+      "cv_z_mean": 3.1862242147461473,
+      "gbm_z_mean": 2.1644958696338916
+    },
+    {
+      "h": 60.0,
+      "n": 42114,
+      "cv_mean": 271.5806462063389,
+      "ctrv_mean": 359.3842357499803,
+      "gbm_mean": 178.68107146912965,
+      "cv_p95": 1487.6881757411834,
+      "ctrv_p95": 1910.4500372139757,
+      "gbm_p95": 221.71970836162632,
+      "cv_z_mean": 9.794314773612484,
+      "gbm_z_mean": 5.749282793497718
+    },
+    {
+      "h": 90.0,
+      "n": 40877,
+      "cv_mean": 543.5373062381735,
+      "ctrv_mean": 727.2104412428347,
+      "gbm_mean": 362.7477230282404,
+      "cv_p95": 3417.597856414071,
+      "ctrv_p95": 4168.452625953365,
+      "gbm_p95": 744.164636176596,
+      "cv_z_mean": 20.249290539816336,
+      "gbm_z_mean": 10.540498236213846
+    },
+    {
+      "h": 120.0,
+      "n": 39646,
+      "cv_mean": 910.5090496237502,
+      "ctrv_mean": 1192.3102932508848,
+      "gbm_mean": 623.3202846968712,
+      "cv_p95": 5930.143806579098,
+      "ctrv_p95": 7149.057723071951,
+      "gbm_p95": 2630.3185734104177,
+      "cv_z_mean": 34.37844473683022,
+      "gbm_z_mean": 16.010493643888132
+    },
+    {
+      "h": 180.0,
+      "n": 37213,
+      "cv_mean": 1905.961233108604,
+      "ctrv_mean": 2395.681125958291,
+      "gbm_mean": 1370.7463790020877,
+      "cv_p95": 12230.7811855643,
+      "ctrv_p95": 14649.665152544727,
+      "gbm_p95": 9804.0094971218,
+      "cv_z_mean": 74.02584420971861,
+      "gbm_z_mean": 29.4473083859348
+    },
+    {
+      "h": 240.0,
+      "n": 34818,
+      "cv_mean": 3259.7117661825037,
+      "ctrv_mean": 3961.2342502268734,
+      "gbm_mean": 2457.9801608893818,
+      "cv_p95": 20185.82133262722,
+      "ctrv_p95": 24061.608698261578,
+      "gbm_p95": 18769.32794970704,
+      "cv_z_mean": 128.05223696647235,
+      "gbm_z_mean": 43.43386615721909
+    },
+    {
+      "h": 300.0,
+      "n": 32477,
+      "cv_mean": 4971.767977559991,
+      "ctrv_mean": 5873.15197595314,
+      "gbm_mean": 3897.5833421489906,
+      "cv_p95": 29390.48744554242,
+      "ctrv_p95": 34354.573007682106,
+      "gbm_p95": 28431.643599858166,
+      "cv_z_mean": 195.5068171546701,
+      "gbm_z_mean": 60.356853503806576
+    },
+    {
+      "h": 420.0,
+      "n": 27972,
+      "cv_mean": 9466.039030539332,
+      "ctrv_mean": 10727.966791819803,
+      "gbm_mean": 7763.442443707575,
+      "cv_p95": 49706.07999205967,
+      "ctrv_p95": 55435.7402868988,
+      "gbm_p95": 48863.71421144869,
+      "cv_z_mean": 376.015781395026,
+      "gbm_z_mean": 109.13897263374828
+    },
+    {
+      "h": 600.0,
+      "n": 21535,
+      "cv_mean": 18221.657880600225,
+      "ctrv_mean": 19754.087908115333,
+      "gbm_mean": 15628.191893870202,
+      "cv_p95": 81208.54445863383,
+      "ctrv_p95": 86530.36020763355,
+      "gbm_p95": 80298.66391968547,
+      "cv_z_mean": 768.6721224787195,
+      "gbm_z_mean": 179.80776518139803
+    }
+  ],
+  "trajectory_manoeuvring": [
+    {
+      "h": 15.0,
+      "n": 11422,
+      "cv_mean": 62.07160548605804,
+      "ctrv_mean": 76.63181662980443,
+      "gbm_mean": 34.9605223572402,
+      "cv_p95": 207.4661911046355,
+      "ctrv_p95": 286.26282445302184,
+      "gbm_p95": 64.45617954626998,
+      "cv_z_mean": 4.474171003420313,
+      "gbm_z_mean": 3.356329410515874
+    },
+    {
+      "h": 30.0,
+      "n": 11203,
+      "cv_mean": 145.65678691124384,
+      "ctrv_mean": 219.1559712241085,
+      "gbm_mean": 61.035657161749874,
+      "cv_p95": 615.2360098335062,
+      "ctrv_p95": 988.0498973843664,
+      "gbm_p95": 106.6286658237649,
+      "cv_z_mean": 10.103714573737545,
+      "gbm_z_mean": 6.041929555443713
+    },
+    {
+      "h": 60.0,
+      "n": 10904,
+      "cv_mean": 423.9310588064002,
+      "ctrv_mean": 751.3093627989143,
+      "gbm_mean": 142.7193498084652,
+      "cv_p95": 2037.9483977486693,
+      "ctrv_p95": 3932.797492563705,
+      "gbm_p95": 309.58008778005956,
+      "cv_z_mean": 29.80688072572341,
+      "gbm_z_mean": 15.213231024754993
+    },
+    {
+      "h": 90.0,
+      "n": 10596,
+      "cv_mean": 836.4313420923285,
+      "ctrv_mean": 1518.740281008141,
+      "gbm_mean": 254.57435342180452,
+      "cv_p95": 4170.6108951497135,
+      "ctrv_p95": 8214.360821560886,
+      "gbm_p95": 570.2324176432749,
+      "cv_z_mean": 60.88374255375121,
+      "gbm_z_mean": 26.917900572148874
+    },
+    {
+      "h": 120.0,
+      "n": 10281,
+      "cv_mean": 1360.2672447777027,
+      "ctrv_mean": 2405.191674747306,
+      "gbm_mean": 403.0404671082333,
+      "cv_p95": 6646.001320471128,
+      "ctrv_p95": 12707.03484095325,
+      "gbm_p95": 888.5483064461379,
+      "cv_z_mean": 102.81006778761606,
+      "gbm_z_mean": 38.81908620314513
+    },
+    {
+      "h": 180.0,
+      "n": 9643,
+      "cv_mean": 2658.070506703202,
+      "ctrv_mean": 4475.078251459405,
+      "gbm_mean": 800.2898374949433,
+      "cv_p95": 12136.040852968325,
+      "ctrv_p95": 23235.893402715184,
+      "gbm_p95": 2003.1127046694348,
+      "cv_z_mean": 220.2919718187027,
+      "gbm_z_mean": 66.58822916124247
+    },
+    {
+      "h": 240.0,
+      "n": 8995,
+      "cv_mean": 4218.930918716065,
+      "ctrv_mean": 6826.644709285977,
+      "gbm_mean": 1376.6615230722048,
+      "cv_p95": 18667.464566524166,
+      "ctrv_p95": 33646.48796367108,
+      "gbm_p95": 5123.892878449584,
+      "cv_z_mean": 380.991206130872,
+      "gbm_z_mean": 92.97949504243208
+    },
+    {
+      "h": 300.0,
+      "n": 8344,
+      "cv_mean": 6058.754500902101,
+      "ctrv_mean": 9432.62343696222,
+      "gbm_mean": 2155.086781836749,
+      "cv_p95": 25445.725335130293,
+      "ctrv_p95": 44133.047266726775,
+      "gbm_p95": 11324.850241132559,
+      "cv_z_mean": 583.1857962711955,
+      "gbm_z_mean": 123.95068003711081
+    },
+    {
+      "h": 420.0,
+      "n": 7036,
+      "cv_mean": 10614.231928880345,
+      "ctrv_mean": 15448.74506050873,
+      "gbm_mean": 4095.3292802621067,
+      "cv_p95": 39497.53021891258,
+      "ctrv_p95": 64566.892454104694,
+      "gbm_p95": 26351.942846050173,
+      "cv_z_mean": 1134.024356599153,
+      "gbm_z_mean": 210.3009739416695
+    },
+    {
+      "h": 600.0,
+      "n": 5124,
+      "cv_mean": 18962.031152121453,
+      "ctrv_mean": 25167.010596247706,
+      "gbm_mean": 8318.636237652772,
+      "cv_p95": 62384.721246340036,
+      "ctrv_p95": 93355.93924320047,
+      "gbm_p95": 56298.540410947746,
+      "cv_z_mean": 2399.508203109433,
+      "gbm_z_mean": 297.98729410147246
+    }
+  ],
+  "conflicts": [
+    {
+      "predictor": "cv",
+      "alerts": 328,
+      "precision": 0.18,
+      "recall": 1.0,
+      "false_alerts_per_h": 67.2,
+      "median_lead_s": 490.0,
+      "gt_conflicts": 59
+    },
+    {
+      "predictor": "ctrv",
+      "alerts": 371,
+      "precision": 0.159,
+      "recall": 1.0,
+      "false_alerts_per_h": 78.0,
+      "median_lead_s": 490.0,
+      "gt_conflicts": 59
+    },
+    {
+      "predictor": "gbm",
+      "alerts": 268,
+      "precision": 0.235,
+      "recall": 1.0,
+      "false_alerts_per_h": 51.2,
+      "median_lead_s": 510.0,
+      "gt_conflicts": 59
+    },
+    {
+      "predictor": "gbm p>=0.3",
+      "alerts": 321,
+      "precision": 0.184,
+      "recall": 1.0,
+      "false_alerts_per_h": 65.5,
+      "median_lead_s": 480.0,
+      "gt_conflicts": 59
+    },
+    {
+      "predictor": "gbm p>=0.5",
+      "alerts": 141,
+      "precision": 0.433,
+      "recall": 1.0,
+      "false_alerts_per_h": 20.0,
+      "median_lead_s": 380.0,
+      "gt_conflicts": 59
+    },
+    {
+      "predictor": "gbm p>=0.7",
+      "alerts": 98,
+      "precision": 0.602,
+      "recall": 1.0,
+      "false_alerts_per_h": 9.8,
+      "median_lead_s": 300.0,
+      "gt_conflicts": 59
+    },
+    {
+      "predictor": "gbm p>=0.9",
+      "alerts": 85,
+      "precision": 0.706,
+      "recall": 1.0,
+      "false_alerts_per_h": 6.2,
+      "median_lead_s": 250.0,
+      "gt_conflicts": 59
+    }
+  ],
+  "errors": [
+    {
+      "predictor": "cv",
+      "false_alerts": 269,
+      "causes": {
+        "changement vertical": 110,
+        "virage": 93,
+        "sortie de zone": 27,
+        "changement de vitesse": 22,
+        "g\u00e9om\u00e9trie limite": 8,
+        "s\u00e9paration verticale suffisante": 7,
+        "atterrissage": 2
+      },
+      "worst": [
+        {
+          "callsigns": "RYR2751 / UAE930",
+          "level": "stca",
+          "pred_d_min_nm": 0.02,
+          "pred_t_cpa_s": 180,
+          "observed_min_h_nm": 8.35,
+          "observed_v_ft": 1803,
+          "cause": "changement vertical"
+        },
+        {
+          "callsigns": "SWR719 / BAW2461",
+          "level": "stca",
+          "pred_d_min_nm": 0.49,
+          "pred_t_cpa_s": 124,
+          "observed_min_h_nm": 6.92,
+          "observed_v_ft": 854,
+          "cause": "changement vertical"
+        },
+        {
+          "callsigns": "KLM119 / EZS2184",
+          "level": "stca",
+          "pred_d_min_nm": 0.52,
+          "pred_t_cpa_s": 600,
+          "observed_min_h_nm": 5.36,
+          "observed_v_ft": 3813,
+          "cause": "sortie de zone"
+        },
+        {
+          "callsigns": "AUA9407 / SWR251",
+          "level": "stca",
+          "pred_d_min_nm": 0.62,
+          "pred_t_cpa_s": 265,
+          "observed_min_h_nm": 7.4,
+          "observed_v_ft": 1356,
+          "cause": "changement vertical"
+        },
+        {
+          "callsigns": "AUA533 / BAW3975",
+          "level": "stca",
+          "pred_d_min_nm": 0.65,
+          "pred_t_cpa_s": 423,
+          "observed_min_h_nm": 14.23,
+          "observed_v_ft": 0,
+          "cause": "virage"
+        },
+        {
+          "callsigns": "DLH2091 / AFR3588",
+          "level": "stca",
+          "pred_d_min_nm": 0.71,
+          "pred_t_cpa_s": 328,
+          "observed_min_h_nm": 3.84,
+          "observed_v_ft": 3046,
+          "cause": "changement vertical"
+        },
+        {
+          "callsigns": "KLM1423 / UAE6892",
+          "level": "stca",
+          "pred_d_min_nm": 0.73,
+          "pred_t_cpa_s": 247,
+          "observed_min_h_nm": 1.23,
+          "observed_v_ft": 1140,
+          "cause": "changement vertical"
+        },
+        {
+          "callsigns": "AUA2450 / AUA4162",
+          "level": "stca",
+          "pred_d_min_nm": 0.87,
+          "pred_t_cpa_s": 537,
+          "observed_min_h_nm": 4.56,
+          "observed_v_ft": 4025,
+          "cause": "changement vertical"
+        },
+        {
+          "callsigns": "EDW3521 / UAE4030",
+          "level": "stca",
+          "pred_d_min_nm": 0.93,
+          "pred_t_cpa_s": 191,
+          "observed_min_h_nm": 0.59,
+          "observed_v_ft": 6865,
+          "cause": "s\u00e9paration verticale suffisante"
+        },
+        {
+          "callsigns": "EDW3729 / BAW1752",
+          "level": "stca",
+          "pred_d_min_nm": 0.99,
+          "pred_t_cpa_s": 388,
+          "observed_min_h_nm": 1.23,
+          "observed_v_ft": 1397,
+          "cause": "changement vertical"
+        },
+        {
+          "callsigns": "UAE2640 / UAE2942",
+          "level": "stca",
+          "pred_d_min_nm": 1.0,
+          "pred_t_cpa_s": 97,
+          "observed_min_h_nm": 1.96,
+          "observed_v_ft": 1001,
+          "cause": "changement vertical"
+        },
+        {
+          "callsigns": "AUA9458 / RYR1786",
+          "level": "stca",
+          "pred_d_min_nm": 1.04,
+          "pred_t_cpa_s": 0,
+          "observed_min_h_nm": 1.02,
+          "observed_v_ft": 21243,
+          "cause": "s\u00e9paration verticale suffisante"
+        },
+        {
+          "callsigns": "AUA3615 / EZS7300",
+          "level": "stca",
+          "pred_d_min_nm": 1.08,
+          "pred_t_cpa_s": 263,
+          "observed_min_h_nm": 8.11,
+          "observed_v_ft": 1036,
+          "cause": "changement vertical"
+        },
+        {
+          "callsigns": "UAE1222 / UAE6892",
+          "level": "stca",
+          "pred_d_min_nm": 1.09,
+          "pred_t_cpa_s": 520,
+          "observed_min_h_nm": 8.34,
+          "observed_v_ft": 0,
+          "cause": "virage"
+        },
+        {
+          "callsigns": "AFR6614 / UAE6716",
+          "level": "stca",
+          "pred_d_min_nm": 1.13,
+          "pred_t_cpa_s": 183,
+          "observed_min_h_nm": 5.92,
+          "observed_v_ft": 3737,
+          "cause": "changement vertical"
+        },
+        {
+          "callsigns": "BAW1237 / AFR4532",
+          "level": "stca",
+          "pred_d_min_nm": 1.25,
+          "pred_t_cpa_s": 403,
+          "observed_min_h_nm": 9.7,
+          "observed_v_ft": 0,
+          "cause": "sortie de zone"
+        },
+        {
+          "callsigns": "BAW9216 / UAE3368",
+          "level": "stca",
+          "pred_d_min_nm": 1.4,
+          "pred_t_cpa_s": 198,
+          "observed_min_h_nm": 6.71,
+          "observed_v_ft": 2022,
+          "cause": "changement vertical"
+        },
+        {
+          "callsigns": "EZS3012 / KLM5802",
+          "level": "stca",
+          "pred_d_min_nm": 1.45,
+          "pred_t_cpa_s": 526,
+          "observed_min_h_nm": 1.51,
+          "observed_v_ft": 3003,
+          "cause": "changement vertical"
+        },
+        {
+          "callsigns": "BAW9764 / AUA3718",
+          "level": "stca",
+          "pred_d_min_nm": 1.49,
+          "pred_t_cpa_s": 362,
+          "observed_min_h_nm": 1.35,
+          "observed_v_ft": 1025,
+          "cause": "changement vertical"
+        },
+        {
+          "callsigns": "AFR9084 / THY4427",
+          "level": "stca",
+          "pred_d_min_nm": 1.49,
+          "pred_t_cpa_s": 210,
+          "observed_min_h_nm": 9.62,
+          "observed_v_ft": 2267,
+          "cause": "changement vertical"
+        }
+      ],
+      "missed": []
+    },
+    {
+      "predictor": "gbm",
+      "false_alerts": 205,
+      "causes": {
+        "virage": 69,
+        "changement vertical": 65,
+        "sortie de zone": 28,
+        "g\u00e9om\u00e9trie limite": 20,
+        "changement de vitesse": 12,
+        "s\u00e9paration verticale suffisante": 8,
+        "atterrissage": 3
+      },
+      "worst": [
+        {
+          "callsigns": "EDW3521 / UAE4030",
+          "level": "stca",
+          "pred_d_min_nm": 0.47,
+          "pred_t_cpa_s": 211,
+          "observed_min_h_nm": 0.59,
+          "observed_v_ft": 6865,
+          "cause": "s\u00e9paration verticale suffisante"
+        },
+        {
+          "callsigns": "AUA533 / BAW3975",
+          "level": "stca",
+          "pred_d_min_nm": 0.59,
+          "pred_t_cpa_s": 425,
+          "observed_min_h_nm": 14.23,
+          "observed_v_ft": 0,
+          "cause": "virage"
+        },
+        {
+          "callsigns": "EDW3729 / BAW1752",
+          "level": "stca",
+          "pred_d_min_nm": 0.69,
+          "pred_t_cpa_s": 543,
+          "observed_min_h_nm": 1.23,
+          "observed_v_ft": 1397,
+          "cause": "changement vertical"
+        },
+        {
+          "callsigns": "UAE1222 / UAE6892",
+          "level": "stca",
+          "pred_d_min_nm": 0.98,
+          "pred_t_cpa_s": 522,
+          "observed_min_h_nm": 9.85,
+          "observed_v_ft": 0,
+          "cause": "virage"
+        },
+        {
+          "callsigns": "KLM1423 / UAE6892",
+          "level": "stca",
+          "pred_d_min_nm": 1.03,
+          "pred_t_cpa_s": 37,
+          "observed_min_h_nm": 1.23,
+          "observed_v_ft": 1140,
+          "cause": "changement vertical"
+        },
+        {
+          "callsigns": "UAE1758 / SWR7505",
+          "level": "stca",
+          "pred_d_min_nm": 1.26,
+          "pred_t_cpa_s": 191,
+          "observed_min_h_nm": 7.98,
+          "observed_v_ft": 179,
+          "cause": "virage"
+        },
+        {
+          "callsigns": "BAW9764 / AUA3718",
+          "level": "stca",
+          "pred_d_min_nm": 1.26,
+          "pred_t_cpa_s": 182,
+          "observed_min_h_nm": 3.01,
+          "observed_v_ft": 1043,
+          "cause": "changement vertical"
+        },
+        {
+          "callsigns": "EZS3012 / KLM5802",
+          "level": "stca",
+          "pred_d_min_nm": 1.31,
+          "pred_t_cpa_s": 349,
+          "observed_min_h_nm": 1.58,
+          "observed_v_ft": 3024,
+          "cause": "changement vertical"
+        },
+        {
+          "callsigns": "AFR6614 / UAE6716",
+          "level": "stca",
+          "pred_d_min_nm": 1.38,
+          "pred_t_cpa_s": 193,
+          "observed_min_h_nm": 10.87,
+          "observed_v_ft": 4365,
+          "cause": "changement vertical"
+        },
+        {
+          "callsigns": "BAW9216 / UAE3368",
+          "level": "stca",
+          "pred_d_min_nm": 1.45,
+          "pred_t_cpa_s": 169,
+          "observed_min_h_nm": 11.19,
+          "observed_v_ft": 2046,
+          "cause": "changement vertical"
+        },
+        {
+          "callsigns": "BAW1237 / AFR4532",
+          "level": "stca",
+          "pred_d_min_nm": 1.51,
+          "pred_t_cpa_s": 416,
+          "observed_min_h_nm": 9.7,
+          "observed_v_ft": 0,
+          "cause": "sortie de zone"
+        },
+        {
+          "callsigns": "KLM1629 / SWR5225",
+          "level": "stca",
+          "pred_d_min_nm": 1.78,
+          "pred_t_cpa_s": 302,
+          "observed_min_h_nm": 9.49,
+          "observed_v_ft": 388,
+          "cause": "changement vertical"
+        },
+        {
+          "callsigns": "KLM948 / RYR3607",
+          "level": "stca",
+          "pred_d_min_nm": 2.02,
+          "pred_t_cpa_s": 24,
+          "observed_min_h_nm": 2.06,
+          "observed_v_ft": 2928,
+          "cause": "s\u00e9paration verticale suffisante"
+        },
+        {
+          "callsigns": "KLM6594 / AFR4957",
+          "level": "stca",
+          "pred_d_min_nm": 2.09,
+          "pred_t_cpa_s": 12,
+          "observed_min_h_nm": 2.22,
+          "observed_v_ft": 2761,
+          "cause": "atterrissage"
+        },
+        {
+          "callsigns": "AFR9456 / EDW2691",
+          "level": "stca",
+          "pred_d_min_nm": 2.24,
+          "pred_t_cpa_s": 387,
+          "observed_min_h_nm": 13.95,
+          "observed_v_ft": 0,
+          "cause": "sortie de zone"
+        },
+        {
+          "callsigns": "BAW2580 / KLM9325",
+          "level": "stca",
+          "pred_d_min_nm": 2.27,
+          "pred_t_cpa_s": 371,
+          "observed_min_h_nm": 7.27,
+          "observed_v_ft": 991,
+          "cause": "virage"
+        },
+        {
+          "callsigns": "BAW9216 / EDW2674",
+          "level": "stca",
+          "pred_d_min_nm": 2.3,
+          "pred_t_cpa_s": 411,
+          "observed_min_h_nm": 2.07,
+          "observed_v_ft": 1394,
+          "cause": "s\u00e9paration verticale suffisante"
+        },
+        {
+          "callsigns": "RYR3548 / SWR910",
+          "level": "stca",
+          "pred_d_min_nm": 2.41,
+          "pred_t_cpa_s": 331,
+          "observed_min_h_nm": 19.42,
+          "observed_v_ft": 0,
+          "cause": "virage"
+        },
+        {
+          "callsigns": "BAW7859 / EZS8901",
+          "level": "stca",
+          "pred_d_min_nm": 2.6,
+          "pred_t_cpa_s": 497,
+          "observed_min_h_nm": 10.59,
+          "observed_v_ft": 0,
+          "cause": "virage"
+        },
+        {
+          "callsigns": "THY9691 / AFR9529",
+          "level": "stca",
+          "pred_d_min_nm": 3.04,
+          "pred_t_cpa_s": 62,
+          "observed_min_h_nm": 3.07,
+          "observed_v_ft": 1326,
+          "cause": "changement vertical"
+        }
+      ],
+      "missed": []
+    }
+  ],
+  "coverage": [
+    {
+      "h": 15.0,
+      "n": 44261,
+      "cov_ra": 0.8027608955965748,
+      "cov_rc": 0.7978355662999028,
+      "cov_rz": 0.9311357628612097
+    },
+    {
+      "h": 30.0,
+      "n": 43359,
+      "cov_ra": 0.8037085726146821,
+      "cov_rc": 0.7977351876196407,
+      "cov_rz": 0.9297954288613667
+    },
+    {
+      "h": 60.0,
+      "n": 42114,
+      "cov_ra": 0.7999952509854206,
+      "cov_rc": 0.7911383387947001,
+      "cov_rz": 0.9271263712779598
+    },
+    {
+      "h": 90.0,
+      "n": 40877,
+      "cov_ra": 0.7963402402328938,
+      "cov_rc": 0.7887565134427673,
+      "cov_rz": 0.9202730141644445
+    },
+    {
+      "h": 120.0,
+      "n": 39646,
+      "cov_ra": 0.7943550421227866,
+      "cov_rc": 0.7873429854209756,
+      "cov_rz": 0.92021893759774
+    },
+    {
+      "h": 180.0,
+      "n": 37213,
+      "cov_ra": 0.8000698680568619,
+      "cov_rc": 0.7871174052078574,
+      "cov_rz": 0.9160239701179695
+    },
+    {
+      "h": 240.0,
+      "n": 34818,
+      "cov_ra": 0.798437589752427,
+      "cov_rc": 0.7915733241426848,
+      "cov_rz": 0.9198977540352691
+    },
+    {
+      "h": 300.0,
+      "n": 32477,
+      "cov_ra": 0.7929303815007543,
+      "cov_rc": 0.7896665332389076,
+      "cov_rz": 0.9215752686516612
+    },
+    {
+      "h": 420.0,
+      "n": 27972,
+      "cov_ra": 0.7962962962962963,
+      "cov_rc": 0.7884670384670385,
+      "cov_rz": 0.9274274274274275
+    },
+    {
+      "h": 600.0,
+      "n": 21535,
+      "cov_ra": 0.800417924309264,
+      "cov_rc": 0.790573485024379,
+      "cov_rz": 0.9300673322498259
+    }
+  ]
+}

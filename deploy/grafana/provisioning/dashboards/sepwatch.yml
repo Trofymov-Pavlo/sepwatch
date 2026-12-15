@@ -1,0 +1,7 @@
+apiVersion: 1
+providers:
+  - name: sepwatch
+    folder: SepWatch
+    type: file
+    options:
+      path: /var/lib/grafana/dashboards

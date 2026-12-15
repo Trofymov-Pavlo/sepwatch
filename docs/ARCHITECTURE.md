@@ -158,7 +158,7 @@ Le prédicteur se choisit par configuration et peut être changé à chaud depui
 
 ### 4.5 Détection de conflits — `sepwatch.conflict`
 Définitions (configurables, valeurs par défaut en route) :
-- **Minima de séparation** : 5 NM horizontal **ou** 1000 ft vertical. Un conflit, c'est quand *les deux* sont violés en même temps. 3 NM en TMA, en option.
+- **Minima de séparation** : 5 NM horizontal **ou** 1000 ft vertical. Un conflit, c'est quand *les deux* sont violés en même temps. 3 NM en TMA, en option : des polygones GeoJSON (`SEPWATCH_ZONES_PATH`, propriété `sep_h_nm`) donnent un minimum propre à chaque zone. Pour une paire, c'est le minimum de la zone où se produit l'approche maximale prévue ; les zones qui se recouvrent donnent le plus petit minimum, et hors zone c'est 5 NM.
 - **STCA** (Short-Term Conflict Alert) : horizon 0–2 min, sévérité haute.
 - **MTCD** (Medium-Term Conflict Detection) : horizon 2–10 min, information de planification.
 
@@ -180,9 +180,11 @@ Algorithme par cycle :
 | `GET /api/alerts?from&to&level` | REST | Historique des alertes |
 | `POST /api/alerts/{id}/ack` | REST | Acquitter une alerte |
 | `GET /api/tracks/{icao24}/history` | REST | Trajectoire passée d'un avion |
+| `GET /api/tracks/{icao24}/predictions?names=cv&names=gbm` | REST | Trajectoire prévue d'un avion avec plusieurs prédicteurs (superposition, SW-078) |
 | `GET /api/replay/sessions` | REST | Journées enregistrées disponibles |
 | `POST /api/replay/control` | REST | Lecture, pause, vitesse, saut temporel |
 | `POST /api/predictor` | REST | Changer de prédicteur à chaud |
+| `GET /api/zones` | REST | Zones à minimum propre (SW-056), pour l'affichage |
 | `GET /api/stats` | REST | Nombre de pistes, latence du cycle, crédits OpenSky restants |
 | `GET /health`, `GET /metrics` | REST | Santé et métriques Prometheus |
 
@@ -279,12 +281,14 @@ On rejoue les journées de test avec chaque prédicteur et on compare les alerte
 ```
 skysoft/                      (dépôt « sepwatch »)
 ├── README.md                 pitch, GIF de démo, résultats, lancement rapide
+├── README.en.md              la même chose en anglais
 ├── docker-compose.yml        db, backend, frontend
 ├── .github/workflows/ci.yml
 ├── docs/
 │   ├── ARCHITECTURE.md       ce document
 │   ├── BACKLOG.md
-│   ├── EVALUATION.md         résultats ML détaillés (généré en partie)
+│   ├── EVALUATION.md         résultats ML détaillés (généré)
+│   ├── EVALUATION.en.md      la même chose en anglais (généré)
 │   └── adr/                  décisions d'architecture (ADR)
 ├── backend/
 │   ├── pyproject.toml
@@ -325,7 +329,19 @@ skysoft/                      (dépôt « sepwatch »)
 
 ---
 
-## 9. Hors périmètre (assumé)
+## 9. Écarts entre le plan et l'implémentation
+
+| Sujet | Plan initial | Implémentation | Raison |
+|-------|-------------|----------------|--------|
+| Cycle de vie des pistes | COASTING après 20 s, DROPPED après 60 s | 30 s / 90 s | En live, les appels OpenSky peuvent être espacés de ~22 s la nuit |
+| Séparation verticale | < 1000 ft | < 800 ft (1000 ft moins une tolérance de 200 ft) | Les niveaux adjacents sont espacés de 1000 ft pile et l'altitude est arrondie à 25 ft : un test strict alertait à chaque croisement légal |
+| Modèle GBM | Un modèle par horizon et par axe | Un modèle par axe, l'horizon est une feature, cible = résidu / horizon | 3 modèles au lieu de 30, interpolation naturelle entre horizons, tous les horizons pèsent pareil |
+| Stockage | TimescaleDB | Parquet (enregistreur, replay, ML) ; historique des alertes en mémoire | TimescaleDB reporté (SW-061) : rien ne l'exige encore pour la démo |
+| Données de démo | Extrait réel OpenSky | Simulateur de trafic suisse (`sepwatch simulate`) avec déconfliction façon ATC et conflits injectés | Pas encore de données réelles enregistrées |
+
+---
+
+## 10. Hors périmètre (assumé)
 - Tout usage opérationnel ou certifié (pas de conformité ED-109/DO-278, pas d'exigences SWAL).
 - Fusion multi-capteurs (radar primaire ou secondaire) : uniquement de l'ADS-B.
 - Résolution de conflits (proposer des manœuvres) : c'est une piste d'extension, pas l'objectif.

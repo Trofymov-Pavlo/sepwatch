@@ -1,0 +1,105 @@
+{
+  "seed": 42,
+  "t0": 1796108400.0,
+  "t_end": 1796115600.0,
+  "aircraft": 670,
+  "dropped_by_atc": 102,
+  "injected": [
+    {
+      "a": "405581",
+      "b": "315a33",
+      "t_crossing": 1796110218.738669,
+      "miss_nm": 0.9574225973427408,
+      "vertical_ft": 0,
+      "is_conflict": true
+    },
+    {
+      "a": "436e3e",
+      "b": "38535b",
+      "t_crossing": 1796110653.6552253,
+      "miss_nm": 0.8733292644035364,
+      "vertical_ft": 0,
+      "is_conflict": true
+    },
+    {
+      "a": "478482",
+      "b": "38aa77",
+      "t_crossing": 1796111007.9025986,
+      "miss_nm": 1.0,
+      "vertical_ft": 2000,
+      "is_conflict": false
+    },
+    {
+      "a": "3e24ad",
+      "b": "38764f",
+      "t_crossing": 1796111071.8810441,
+      "miss_nm": 2.326782827682544,
+      "vertical_ft": 0,
+      "is_conflict": true
+    },
+    {
+      "a": "42694b",
+      "b": "306e7b",
+      "t_crossing": 1796112111.853538,
+      "miss_nm": 2.7054838828548236,
+      "vertical_ft": 0,
+      "is_conflict": true
+    },
+    {
+      "a": "316c32",
+      "b": "3069a4",
+      "t_crossing": 1796112244.9893975,
+      "miss_nm": 7.302483857565362,
+      "vertical_ft": 0,
+      "is_conflict": false
+    },
+    {
+      "a": "357e0d",
+      "b": "35efcd",
+      "t_crossing": 1796113402.2762778,
+      "miss_nm": 0.9592365954350264,
+      "vertical_ft": 0,
+      "is_conflict": true
+    },
+    {
+      "a": "471786",
+      "b": "49b1c0",
+      "t_crossing": 1796113440.5791183,
+      "miss_nm": 1.812971203939334,
+      "vertical_ft": 0,
+      "is_conflict": true
+    },
+    {
+      "a": "3e7af2",
+      "b": "46f92b",
+      "t_crossing": 1796113863.7633927,
+      "miss_nm": 1.0,
+      "vertical_ft": 2000,
+      "is_conflict": false
+    },
+    {
+      "a": "436794",
+      "b": "307243",
+      "t_crossing": 1796114176.8113484,
+      "miss_nm": 2.1580216824489713,
+      "vertical_ft": 0,
+      "is_conflict": true
+    },
+    {
+      "a": "301ca1",
+      "b": "3d085a",
+      "t_crossing": 1796114327.8781893,
+      "miss_nm": 2.1061561397081983,
+      "vertical_ft": 0,
+      "is_conflict": true
+    },
+    {
+      "a": "3c9c06",
+      "b": "32837e",
+      "t_crossing": 1796114765.3124185,
+      "miss_nm": 7.999036220361899,
+      "vertical_ft": 0,
+      "is_conflict": false
+    }
+  ]
+}

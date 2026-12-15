@@ -19,10 +19,11 @@ node_modules/
 web/dist/
 
 # Data and models (large, generated)
-data/raw/
-data/processed/
-mlruns/
+**/data/raw/
+**/data/processed/
+**/mlruns/
 models/**/*.txt
+!models/gbm/*.txt
 models/**/*.pt
 models/**/*.onnx
 
@@ -30,3 +31,6 @@ models/**/*.onnx
 .DS_Store
 .idea/
 .vscode/
+
+# Notes personnelles (fiche d entretien, SW-113)
+docs/private/

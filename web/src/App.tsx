@@ -1,0 +1,78 @@
+import { useEffect, useState } from 'react'
+import { FlyToInterpolator, type MapViewState } from '@deck.gl/core'
+import { INITIAL_VIEW, RadarMap } from './RadarMap'
+import { AlertPanel, FilterPanel, ReplayBar, TopBar, TrackPanel } from './Panels'
+import { api } from './api'
+import type { Alert, Filters, Zone } from './types'
+import { useComparison } from './useComparison'
+import { useTraffic } from './useTraffic'
+
+export default function App() {
+  const { snap, conn, timing } = useTraffic()
+  const [filters, setFilters] = useState<Filters>({ flMin: 0, flMax: 450, search: '', leaderMin: 2, uncertainty: 'focus' })
+  const [selectedTrack, setSelectedTrack] = useState<string | null>(null)
+  const [selectedAlert, setSelectedAlert] = useState<number | null>(null)
+  const [zones, setZones] = useState<Zone[]>([])
+  const [compareWith, setCompareWith] = useState<string | null>(null)
+  const [viewState, setViewState] = useState<MapViewState>(INITIAL_VIEW)
+
+  useEffect(() => {
+    api.zones().then((r) => setZones(r.zones)).catch(() => setZones([]))
+  }, [])
+
+  const track = snap?.tracks.find((t) => t.id === selectedTrack) ?? null
+  const comparison = useComparison(selectedTrack, snap?.predictor, compareWith, snap?.t)
+
+  const focusAlert = (a: Alert) => {
+    setSelectedAlert(a.id)
+    const lon = (a.cpa_a[0] + a.cpa_b[0]) / 2
+    const lat = (a.cpa_a[1] + a.cpa_b[1]) / 2
+    setViewState({
+      ...viewState,
+      longitude: lon,
+      latitude: lat,
+      zoom: 8.5,
+      transitionDuration: 800,
+      transitionInterpolator: new FlyToInterpolator(),
+    } as MapViewState)
+  }
+
+  return (
+    <div className="app">
+      <TopBar snap={snap} conn={conn} />
+      <main>
+        <div className="map">
+          <RadarMap
+            snap={snap}
+            timing={timing}
+            filters={filters}
+            selectedTrack={selectedTrack}
+            selectedAlert={selectedAlert}
+            comparison={comparison}
+            zones={zones}
+            viewState={viewState}
+            onViewState={setViewState}
+            onSelectTrack={setSelectedTrack}
+          />
+          {conn !== 'open' && <div className="overlay">Backend injoignable, reconnexion…</div>}
+          <div className="disclaimer">Projet personnel, aucun usage opérationnel</div>
+        </div>
+        <aside>
+          <AlertPanel alerts={snap?.alerts ?? []} selected={selectedAlert} onSelect={focusAlert} />
+          {track && (
+            <TrackPanel
+              track={track}
+              active={snap?.predictor}
+              compareWith={compareWith}
+              onCompare={setCompareWith}
+              comparison={comparison}
+              onClose={() => setSelectedTrack(null)}
+            />
+          )}
+          <FilterPanel filters={filters} onChange={setFilters} />
+        </aside>
+      </main>
+      {snap?.mode === 'replay' && <ReplayBar simT={snap.t} />}
+    </div>
+  )
+}

@@ -1,0 +1,48 @@
+# Démo complète en mode replay, sans compte OpenSky : docker compose up --build
+# puis http://localhost:8080
+services:
+  backend:
+    build: ./backend
+    environment:
+      SEPWATCH_MODE: ${SEPWATCH_MODE:-replay}
+      SEPWATCH_OPENSKY_CLIENT_ID: ${SEPWATCH_OPENSKY_CLIENT_ID:-}
+      SEPWATCH_OPENSKY_CLIENT_SECRET: ${SEPWATCH_OPENSKY_CLIENT_SECRET:-}
+      SEPWATCH_PREDICTOR: ${SEPWATCH_PREDICTOR:-gbm}
+    volumes:
+      - ./models:/app/models:ro
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 10s
+      retries: 5
+    restart: unless-stopped
+
+  web:
+    build: ./web
+    ports:
+      - "8080:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # Supervision optionnelle (SW-066) : docker compose --profile monitoring up
+  # Grafana sur http://localhost:3000 (tableau de bord « SepWatch »)
+  prometheus:
+    image: prom/prometheus:v3.1.0
+    profiles: [monitoring]
+    volumes:
+      - ./deploy/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    depends_on: [backend]
+
+  grafana:
+    image: grafana/grafana:11.4.0
+    profiles: [monitoring]
+    ports:
+      - "3000:3000"
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+    volumes:
+      - ./deploy/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./deploy/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    depends_on: [prometheus]
