@@ -29,6 +29,25 @@ Avec la probabilité de conflit, l'alerte arrive un peu plus tard : 6 min 20 s a
 
 Détails, erreurs à chaque horizon et limites : [docs/EVALUATION.md](docs/EVALUATION.md) ([English](docs/EVALUATION.en.md)).
 
+### Quand la vitesse constante échoue-t-elle ?
+
+À deux minutes, l’erreur horizontale moyenne atteint **2 032 m en montée** contre **770 m en croisière**. Ces deux cas extrêmes montrent comment un virage ou une mise en palier éloigne l’avion de la position prévue.
+
+![Trajectoires prévues et observées pendant un virage et une mise en palier](docs/cv/examples.png)
+
+<details>
+<summary>Répartition des 44 261 prédictions et erreurs par horizon</summary>
+
+![Répartition des prédictions par phase de vol](docs/cv/phases.png)
+
+![Erreurs horizontale et verticale par phase et par horizon](docs/cv/errors.png)
+
+Le nombre de positions observables diminue avec l’horizon. À deux minutes, le palier bas ne représente que 79 des 39 646 observations.
+
+</details>
+
+[Voir les erreurs par phase de vol](docs/EVALUATION.md#où-la-vitesse-constante-échoue-t-elle) · [Reproduire les trois graphiques](backend/exploration.ipynb)
+
 ## Fonctionnement
 
 ```

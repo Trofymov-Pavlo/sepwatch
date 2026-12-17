@@ -335,12 +335,20 @@ def _pct(new: float, old: float, lang: str = "fr") -> str:
 
 def write_reports(docs: Path, result: dict[str, Any], load: list[dict[str, Any]] | None) -> None:
     """EVALUATION.md (French) and EVALUATION.en.md, from the same numbers."""
-    (docs / "EVALUATION.md").write_text(render_markdown(result, load))
+    # The notebook illustrates a fixed simulation, independent of custom replay runs.
+    show_cv = result["test_days"] == ["day8", "day9"] and all(
+        (docs / "cv" / name).is_file() for name in ("phases.png", "errors.png", "examples.png")
+    )
+    (docs / "EVALUATION.md").write_text(render_markdown(result, load, show_cv=show_cv))
     (docs / "EVALUATION.en.md").write_text(render_markdown(result, load, lang="en"))
 
 
 def render_markdown(
-    result: dict[str, Any], load: list[dict[str, Any]] | None = None, lang: str = "fr"
+    result: dict[str, Any],
+    load: list[dict[str, Any]] | None = None,
+    lang: str = "fr",
+    *,
+    show_cv: bool = False,
 ) -> str:
     """docs/EVALUATION.md (lang="fr") and docs/EVALUATION.en.md, from evaluation.json (SW-097)."""
 
@@ -466,6 +474,31 @@ def render_markdown(
             f"| {r['h']:.0f} s | {r['cv_mean']:.0f} | {r['ctrv_mean']:.0f} | {r['gbm_mean']:.0f} | "
             f"{pct(r['gbm_mean'], r['cv_mean'])} | {r['cv_p95']:.0f} | {r['gbm_p95']:.0f} |"
         )
+    if show_cv:
+        lines += [
+            "",
+            "### Où la vitesse constante échoue-t-elle ?",
+            "",
+            "Le [notebook](../backend/exploration.ipynb) reproduit les journées synthétiques "
+            "day8 et day9. Chaque piste confirmée est échantillonnée toutes les 30 s. "
+            "La phase est déterminée au départ de la prédiction, sans lissage.",
+            "",
+            "![Répartition des prédictions par phase de vol](cv/phases.png)",
+            "",
+            "À deux minutes, l'erreur horizontale moyenne atteint 2 032 m en montée "
+            "contre 770 m en croisière. Seules les prédictions dont la cible est encore "
+            "observable sont retenues. À cet horizon, le palier bas ne compte que 79 "
+            "échantillons sur 39 646.",
+            "",
+            "![Erreurs horizontale et verticale par phase et par horizon](cv/errors.png)",
+            "",
+            "Deux cas extrêmes illustrent l'effet d'un changement de vitesse. "
+            "Après le virage, l'avion se trouve à 25 km à droite de la route prévue. "
+            "Lors de la mise en palier, la projection prolonge la montée et surestime "
+            "l'altitude de 1 458 m à deux minutes.",
+            "",
+            "![Virage et mise en palier sur deux vols simulés](cv/examples.png)",
+        ]
     lines += [
         "",
         L(

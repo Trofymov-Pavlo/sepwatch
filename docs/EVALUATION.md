@@ -48,6 +48,20 @@ Le rappel reste à 100 % parce que les conflits injectés par le simulateur sont
 | 420 s | 9466 | 10728 | 7763 | -18 % | 49706 | 48864 |
 | 600 s | 18222 | 19754 | 15628 | -14 % | 81209 | 80299 |
 
+### Où la vitesse constante échoue-t-elle ?
+
+Le [notebook](../backend/exploration.ipynb) reproduit les journées synthétiques day8 et day9. Chaque piste confirmée est échantillonnée toutes les 30 s. La phase est déterminée au départ de la prédiction, sans lissage.
+
+![Répartition des prédictions par phase de vol](cv/phases.png)
+
+À deux minutes, l'erreur horizontale moyenne atteint 2 032 m en montée contre 770 m en croisière. Seules les prédictions dont la cible est encore observable sont retenues. À cet horizon, le palier bas ne compte que 79 échantillons sur 39 646.
+
+![Erreurs horizontale et verticale par phase et par horizon](cv/errors.png)
+
+Deux cas extrêmes illustrent l'effet d'un changement de vitesse. Après le virage, l'avion se trouve à 25 km à droite de la route prévue. Lors de la mise en palier, la projection prolonge la montée et surestime l'altitude de 1 458 m à deux minutes.
+
+![Virage et mise en palier sur deux vols simulés](cv/examples.png)
+
 ## Pendant les manœuvres (virage > 0,5 °/s ou |vz| > 2,5 m/s)
 
 | Horizon | Échantillons | CV moy. | CTRV moy. | GBM moy. | GBM vs CV |
