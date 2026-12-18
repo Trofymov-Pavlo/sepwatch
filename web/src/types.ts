@@ -54,6 +54,15 @@ export interface Stats {
   credits_left?: number
 }
 
+/** GET /api/stats/history: series of the statistics page. Times are unix seconds. */
+export interface StatsHistory {
+  track_bucket_s: number
+  alert_bucket_s: number
+  tracks: [number, number][] // bucket start, aircraft tracked
+  alerts: [number, number][] // bucket start, pairs in alert
+  outcomes: Record<string, { true_conflict: number; near: number; false_alert: number }> // per predictor
+}
+
 export interface Snapshot {
   schema_version: number
   t: number

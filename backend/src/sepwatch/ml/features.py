@@ -12,7 +12,7 @@ import math
 import numpy as np
 from numpy.typing import NDArray
 
-from sepwatch.sim.traffic import APT_XY
+from sepwatch.geo.reference import APT_XY
 from sepwatch.tracking.tracker import Track
 
 FloatArray = NDArray[np.float64]
@@ -40,7 +40,7 @@ FEATURES = [
     "alt_above_apt",
 ]
 X_REF, Y_REF = 2_600_000.0, 1_200_000.0
-_APTS = np.array([[v[0], v[1], v[2]] for v in APT_XY.values()])
+_APTS = tuple(APT_XY.values())
 
 
 def _wrap_deg(a: float) -> float:
@@ -53,13 +53,10 @@ def _heading(vx: float, vy: float) -> float:
 
 def _past(hist: list[tuple[float, ...]], t: float) -> tuple[float, ...]:
     """History entry closest to time t (the oldest one if t is before the history)."""
-    best = hist[0]
-    for h in hist:
+    for h in reversed(hist):
         if h[0] <= t:
-            best = h
-        else:
-            break
-    return best
+            return h
+    return hist[0]
 
 
 def track_features(tr: Track, t0: float) -> list[float]:
@@ -84,13 +81,13 @@ def track_features(tr: Track, t0: float) -> list[float]:
     feats["y_km"] = (y - Y_REF) / 1000.0
     feats["hdg_sin"] = math.sin(math.radians(hdg))
     feats["hdg_cos"] = math.cos(math.radians(hdg))
-    d = np.hypot(_APTS[:, 0] - x, _APTS[:, 1] - y)
-    k = int(np.argmin(d))
-    rel = math.radians(_wrap_deg(_heading(_APTS[k, 0] - x, _APTS[k, 1] - y) - hdg))
-    feats["apt_dist_km"] = float(d[k]) / 1000.0
+    # Avoid allocating several arrays per track for just two reference airports.
+    ax, ay, elevation = min(_APTS, key=lambda a: math.hypot(a[0] - x, a[1] - y))
+    rel = math.radians(_wrap_deg(_heading(ax - x, ay - y) - hdg))
+    feats["apt_dist_km"] = math.hypot(ax - x, ay - y) / 1000.0
     feats["apt_rel_sin"] = math.sin(rel)
     feats["apt_rel_cos"] = math.cos(rel)
-    feats["alt_above_apt"] = z - float(_APTS[k, 2])
+    feats["alt_above_apt"] = z - elevation
     return [feats[f] for f in FEATURES]
 
 
@@ -117,3 +114,27 @@ def to_frame(d_xy: FloatArray, u: FloatArray, right: FloatArray) -> tuple[FloatA
     along = d_xy[..., 0] * ux.reshape(shape) + d_xy[..., 1] * uy.reshape(shape)
     cross = d_xy[..., 0] * rx.reshape(shape) + d_xy[..., 1] * ry.reshape(shape)
     return along, cross
+
+
+def interpolate_horizons(values: FloatArray, grid: FloatArray, h: FloatArray) -> FloatArray:
+    """Linear interpolation along axis 1 of (N, Hm, 3) values given at grid, with value 0 at 0."""
+    g = np.concatenate([[0.0], grid])
+    v = np.concatenate([np.zeros((values.shape[0], 1, 3)), values], axis=1)
+    idx = np.clip(np.searchsorted(g, h, side="right") - 1, 0, len(g) - 2)
+    w = np.clip((h - g[idx]) / (g[idx + 1] - g[idx]), 0.0, 1.0)
+    out: FloatArray = v[:, idx] * (1 - w)[None, :, None] + v[:, idx + 1] * w[None, :, None]
+    return out
+
+
+def positions_from_residuals(
+    s: FloatArray, res_m: FloatArray, grid: FloatArray, h: FloatArray
+) -> tuple[FloatArray, FloatArray]:
+    """Rotate aircraft-frame residuals into LV95 and add the linear prediction."""
+    # residuals at the model horizons, interpolated to the requested ones (residual(0) = 0)
+    res = interpolate_horizons(res_m, grid, h)
+    u, right = frames(s[:, 3:5])
+    dx = res[..., 0] * u[:, 0:1] + res[..., 1] * right[:, 0:1]
+    dy = res[..., 0] * u[:, 1:2] + res[..., 1] * right[:, 1:2]
+    cv = s[:, None, :3] + s[:, None, 3:] * h[None, :, None]
+    pos = cv + np.stack([dx, dy, res[..., 2]], axis=-1)
+    return pos, u

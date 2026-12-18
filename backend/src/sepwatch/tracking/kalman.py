@@ -87,5 +87,8 @@ class KalmanCV:
 
     def state_at(self, dt: float) -> Vec:
         """Extrapolated state dt seconds after the filter time, without changing the filter."""
-        out: Vec = transition(max(dt, 0.0)) @ self.x
+        # This is the hot path for prediction. Only position changes under CV.
+        out = self.x.copy()
+        if dt > 0.0:
+            out[:3] += dt * self.x[3:]
         return out

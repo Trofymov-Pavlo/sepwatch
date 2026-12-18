@@ -4,3 +4,5 @@
 .ruff_cache
 data/raw
 .env
+.env.*
+data/processed

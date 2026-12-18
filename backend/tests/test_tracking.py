@@ -112,3 +112,20 @@ def test_phase_smoothing_needs_three_consistent_cycles() -> None:
         z += 100
         tr.update(Batch(t, [make_sv("a", t, X0, Y0 + 100 * t, z, 0, 100, 10)]))
     assert tr.tracks["a"].phase == FlightPhase.CLIMB
+
+
+def test_turn_rate_matches_unwrapped_regression_on_irregular_samples() -> None:
+    tracker = Tracker()
+    _straight(tracker, "a", 3)
+    track = tracker.tracks["a"]
+    track.t = 1_800_000_000.0
+    times = np.array([-40.0, -26.5, -12.0, -5.0, 0.0])
+    for headings in ([340, 359, 4, 17, 15], [20, 2, 359, 345, 341], [0, 100, 210, 300, 359]):
+        track.history.clear()
+        track.history.append((track.t - 41, 0, 0, 0, 1, 0, 0))
+        for dt, hdg in zip(times, np.radians(headings), strict=True):
+            track.history.append((track.t + dt, 0, 0, 0, math.sin(hdg), math.cos(hdg), 0))
+        slope = np.polyfit(times, np.unwrap(headings, period=360), 1)[0]
+        assert abs(track.turn_rate_deg_s() - np.clip(slope, -6, 6)) < 1e-10
+    track.history.clear()
+    assert track.turn_rate_deg_s() == 0.0

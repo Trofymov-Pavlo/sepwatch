@@ -1,14 +1,24 @@
 import { Fragment, useEffect, useState } from 'react'
-import { api } from './api'
+import { api, publicReplay } from './api'
 import { COMPARE_COLORS } from './colors'
 import type { Alert, Comparison, Filters, ReplayInfo, Snapshot, Track } from './types'
 import type { ConnState } from './useTraffic'
 
-export const fmtTime = (t: number) => new Date(t * 1000).toISOString().slice(11, 19) + 'Z'
+const fmtTime = (t: number) => new Date(t * 1000).toISOString().slice(11, 19) + 'Z'
 const fmtSecs = (s: number) => (s < 60 ? `${Math.round(s)}s` : `${Math.floor(s / 60)}m${String(Math.round(s % 60)).padStart(2, '0')}`)
 
 // ------------------------------------------------------------------ top bar
-export function TopBar({ snap, conn }: { snap: Snapshot | null; conn: ConnState }) {
+export function TopBar({
+  snap,
+  conn,
+  showStats,
+  onToggleStats,
+}: {
+  snap: Snapshot | null
+  conn: ConnState
+  showStats: boolean
+  onToggleStats: () => void
+}) {
   const [pred, setPred] = useState<{ active: string; available: string[] } | null>(null)
   useEffect(() => {
     api.predictor().then(setPred).catch(() => setPred(null))
@@ -25,10 +35,11 @@ export function TopBar({ snap, conn }: { snap: Snapshot | null; conn: ConnState 
         <span className="sub">STCA / MTCD · espace aérien suisse</span>
       </div>
       <div className="kpis">
+        <button onClick={onToggleStats}>{showStats ? 'Radar' : 'Statistiques'}</button>
         <span className={`conn ${conn}`}>{conn === 'open' ? '● connecté' : conn === 'connecting' ? '○ connexion…' : '✕ déconnecté'}</span>
         {snap && (
           <>
-            <span className="badge">{snap.mode === 'live' ? 'LIVE' : 'REPLAY'}</span>
+            <span className="badge">{publicReplay ? 'DÉMO · SYNTHÉTIQUE' : snap.mode === 'live' ? 'LIVE' : 'REPLAY'}</span>
             <span className="clock">{fmtTime(snap.t)}</span>
             <span>{s?.tracks} pistes</span>
             <span title="durée du cycle backend">{s?.timings_ms.total?.toFixed(0)} ms</span>
@@ -38,7 +49,7 @@ export function TopBar({ snap, conn }: { snap: Snapshot | null; conn: ConnState 
         {pred && (
           <label className="pred">
             prédicteur
-            <select value={pred.active} onChange={(e) => void change(e.target.value)}>
+            <select disabled={publicReplay} value={pred.active} onChange={(e) => void change(e.target.value)}>
               {pred.available.map((n) => (
                 <option key={n} value={n}>
                   {n.toUpperCase()}
@@ -89,7 +100,7 @@ export function AlertPanel({
               <span>CPA {a.d_h_min_nm.toFixed(1)} NM / {a.d_v_cpa_ft} ft</span>
               <span>actuel {a.d_h_now_nm.toFixed(1)} NM</span>
               {a.probability !== null && <span>P={Math.round(a.probability * 100)}%</span>}
-              {(a.status === 'new' || a.status === 'ongoing') && (
+              {!publicReplay && (a.status === 'new' || a.status === 'ongoing') && (
                 <button
                   onClick={(e) => {
                     e.stopPropagation()

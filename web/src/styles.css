@@ -106,6 +106,7 @@ button:hover {
 }
 
 main {
+  position: relative;
   display: grid;
   grid-template-columns: 1fr 340px;
   min-height: 0;
@@ -330,4 +331,92 @@ aside {
 
 .muted {
   color: var(--muted);
+}
+
+/* statistics page (SW-07A): covers the radar, which stays mounted underneath */
+.stats {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  overflow-y: auto;
+  background: var(--bg);
+  padding: 16px;
+}
+
+.stats > div {
+  max-width: 900px;
+  margin: 0 auto;
+}
+
+.stats .tiles {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px;
+}
+
+.stats .tile,
+.stats section {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 10px 12px;
+}
+
+.stats .tile b {
+  display: block;
+  font: 600 28px system-ui, sans-serif;
+}
+
+.stats .tile span,
+.stats .note,
+.stats summary,
+.stats th {
+  color: var(--muted);
+}
+
+.stats section {
+  margin-top: 12px;
+}
+
+.stats h2 {
+  margin: 0 0 8px;
+  font-size: 13px;
+}
+
+.stats svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.stats svg text {
+  fill: var(--muted);
+  font-size: 11px;
+}
+
+.stats svg .grid {
+  stroke: var(--line);
+  stroke-width: 1;
+}
+
+.stats .readout {
+  min-height: 1.4em;
+  margin: 0 0 4px;
+}
+
+.stats table {
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.stats th,
+.stats td {
+  text-align: right;
+  padding: 3px 14px 3px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.stats th:first-child,
+.stats td:first-child {
+  text-align: left;
 }

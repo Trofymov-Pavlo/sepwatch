@@ -23,6 +23,7 @@ log = logging.getLogger("sepwatch")
 def record(
     out: Annotated[Path | None, typer.Option(help="Output root (default: raw_data_dir)")] = None,
     flush_every: Annotated[float, typer.Option(help="Seconds between parquet flushes")] = 600.0,
+    heartbeat: Annotated[Path | None, typer.Option(help="Touch after each nonempty batch")] = None,
 ) -> None:
     """Record OpenSky traffic over Switzerland to Parquet, forever (SW-003)."""
     from sepwatch.ingest.cleaning import Cleaner
@@ -54,6 +55,8 @@ def record(
                 batch.states = cleaner.filter(batch.states, batch.t)
                 if batch.states:
                     recorder.add(batch)
+                    if heartbeat is not None:
+                        heartbeat.touch()
                 log.info(
                     "recorded batch",
                     extra={
@@ -68,6 +71,23 @@ def record(
             log.info("recorder stopped", extra={"rows": recorder.rows_written})
 
     asyncio.run(run())
+
+
+@app.command()
+def sample(
+    source: Path,
+    out: Annotated[Path, typer.Option()] = Path("data/processed/sample/traffic.parquet"),
+) -> None:
+    """Extract two dense hours with pseudonymous aircraft IDs for local replay."""
+    from sepwatch.storage.sample import extract_sample
+
+    try:
+        count = extract_sample(source, out)
+    except FileExistsError as exc:
+        raise typer.BadParameter(f"choose a new path, {out} already exists") from exc
+    except ValueError as exc:
+        raise typer.BadParameter(str(exc)) from exc
+    typer.echo(f"{count} reports written to {out}")
 
 
 @app.command()
@@ -134,6 +154,67 @@ ml = typer.Typer(no_args_is_help=True, help="Machine learning pipeline (SW-090..
 app.add_typer(ml, name="ml")
 
 
+@ml.command("benchmark-compact")
+def benchmark_compact(
+    model: Annotated[Path, typer.Option()] = Path("../models/compact"),
+    out: Annotated[Path, typer.Option()] = Path("data/processed/compact-latency.json"),
+) -> None:
+    """Benchmark 500 aircraft with the full quantile path, excluding startup cycles."""
+    import json
+    from statistics import median
+
+    from sepwatch.bench import run
+    from sepwatch.ml.gbm import GBMPredictor
+
+    predictor = GBMPredictor.load(model / "gbm")
+    if predictor.quantiles is None or predictor.quantiles.vertical_scale is None:
+        raise typer.BadParameter("expected a compact GBM with calibrated quantiles")
+    rows = [run(500, "gbm", model, cycles=20) for _ in range(3)]
+    result = {
+        "cycles_per_run": 20,
+        "warmup": 3,
+        "median_p50_ms": median(r["predict_p50"] for r in rows),
+        "median_p95_ms": median(r["predict_p95"] for r in rows),
+        "runs": rows,
+    }
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(result, indent=2) + "\n")
+    typer.echo(json.dumps(result, indent=2))
+
+
+@ml.command("inject")
+def ml_inject(
+    days: Annotated[list[Path], typer.Argument(help="Recorded days (test set)")],
+    out: Annotated[Path, typer.Option(help="One subdirectory per day is written here")] = Path(
+        "data/processed/injected"
+    ),
+    conflicts: Annotated[int, typer.Option(help="Conflicts to inject, all days together")] = 500,
+    near: Annotated[int, typer.Option(help="Near misses (5-8 NM), all days together")] = 500,
+    seed: int = 42,
+) -> None:
+    """Shift recorded flights in time to create conflicts with a known ground truth (SW-096)."""
+    from sepwatch.ml.inject import inject_day
+
+    setup_logging()
+    if len({d.name for d in days}) != len(days):
+        raise typer.BadParameter("day directories must have distinct names")
+    left, left_near = conflicts, near
+    for n, day in enumerate(days):
+        rest = len(days) - n  # spread what is still missing over the remaining days
+        done = inject_day(day, out / day.name, -(-left // rest), -(-left_near // rest), seed + n)
+        found = sum(i.is_conflict for i in done)
+        left, left_near = left - found, left_near - (len(done) - found)
+        log.info(
+            "day injected",
+            extra={"day": day.name, "conflicts": found, "near_misses": len(done) - found},
+        )
+    if left > 0 or left_near > 0:
+        log.warning(
+            "not enough flights: add days",
+            extra={"missing_conflicts": left, "missing_near_misses": left_near},
+        )
+
+
 @ml.command("build-dataset")
 def ml_build_dataset(
     days: Annotated[list[Path], typer.Argument(help="Directories, one per day of recordings")],
@@ -168,6 +249,28 @@ def ml_train(
     train(tr, va, out)
 
 
+@ml.command("train-compact")
+def ml_train_compact(
+    train_days: Annotated[str, typer.Option(help="Comma-separated training days")],
+    val_days: Annotated[str, typer.Option(help="Comma-separated validation days")],
+    dataset: Annotated[Path, typer.Option()] = Path("data/processed/dataset.parquet"),
+    out: Annotated[Path, typer.Option()] = Path("data/processed/compact-model/gbm"),
+) -> None:
+    """Train the low-latency LightGBM profile and calibrate its quantiles."""
+    import polars as pl
+
+    from sepwatch.ml.gbm import train_compact
+
+    setup_logging()
+    df = pl.read_parquet(dataset)
+    tr, va = ([day.strip() for day in names.split(",")] for names in (train_days, val_days))
+    if missing := set(tr + va) - set(df["day"].unique()):
+        raise typer.BadParameter(f"missing days: {sorted(missing)}")
+    if set(tr) & set(va):
+        raise typer.BadParameter("training and validation days overlap")
+    train_compact(df.filter(pl.col("day").is_in(tr)), df.filter(pl.col("day").is_in(va)), out)
+
+
 @ml.command("train-quantiles")
 def ml_train_quantiles(
     train_days: Annotated[str, typer.Option(help="Comma separated day names")],
@@ -195,12 +298,13 @@ def ml_evaluate(
     dataset: Annotated[Path, typer.Option()] = Path("data/processed/dataset.parquet"),
     model: Annotated[Path, typer.Option()] = Path("../models/gbm"),
     out: Annotated[Path, typer.Option()] = Path("../docs/evaluation.json"),
+    gru: Annotated[Path | None, typer.Option(help="Optional GRU replay weights (.npz)")] = None,
 ) -> None:
     """Trajectory and conflict-level evaluation of CV, CTRV and GBM."""
     from sepwatch.ml.evaluate import evaluate
 
     setup_logging()
-    evaluate(test_days, dataset, model, out)
+    evaluate(test_days, dataset, model, out, gru_path=gru)
     log.info("evaluation written", extra={"path": str(out)})
 
 

@@ -1,6 +1,7 @@
 """End-to-end: synthetic traffic with injected conflicts through the whole pipeline
 (SW-060, SW-081) and API endpoints (SW-064, SW-065)."""
 
+import asyncio
 import json
 import threading
 from pathlib import Path
@@ -11,6 +12,8 @@ from fastapi.testclient import TestClient
 
 from sepwatch.api.app import create_app
 from sepwatch.config import Settings
+from sepwatch.geo.projection import wgs84_to_lv95
+from sepwatch.geo.reference import APT_XY
 from sepwatch.ingest.replay import ReplaySource
 from sepwatch.pipeline import Pipeline
 from sepwatch.sim.traffic import generate
@@ -94,6 +97,31 @@ def test_zones_lower_the_minimum_of_alerts_and_of_the_ground_truth(
             assert a["observed_min_h_nm"] < 3.0
 
 
+def test_reference_endpoint(sim: Path) -> None:
+    src = ReplaySource(frame_to_batches(read_dir(sim / "synthetic.parquet")), speed=0)
+    with TestClient(create_app(Settings(), source=src, autostart=False)) as client:
+        body = client.get("/api/reference").json()
+    assert body["type"] == "FeatureCollection"
+    points = {}
+    borders = []
+    for feature in body["features"]:
+        geometry = feature["geometry"]
+        if geometry["type"] == "Point":
+            lon, lat = geometry["coordinates"]
+            assert 5 < lon < 11 and 45 < lat < 48
+            code = feature["properties"]["icao"]
+            assert code not in points
+            points[code] = (lat, lon)
+        else:
+            assert geometry["type"] == "Polygon"
+            borders.append(geometry["coordinates"][0])
+    assert set(points) == {"LSZH", "LSGG", "LFSB", "LSZB", "LSZA", "LSGS"}
+    assert len(borders) == 1 and borders[0][0] == borders[0][-1]
+    assert list(APT_XY) == ["LSZH", "LSGG"]
+    assert APT_XY["LSZH"] == (*wgs84_to_lv95(47.4647, 8.5492), 432)
+    assert APT_XY["LSGG"] == (*wgs84_to_lv95(46.2381, 6.109), 411)
+
+
 def test_zones_endpoint(sim: Path, tmp_path: Path) -> None:
     src = ReplaySource(frame_to_batches(read_dir(sim / "synthetic.parquet")), speed=0)
     with TestClient(create_app(Settings(), source=src, autostart=False)) as client:
@@ -137,6 +165,8 @@ def test_api_endpoints(sim: Path) -> None:
         assert client.get("/health").json()["status"] == "ok"
         assert client.get("/api/stats").json()["tracks"] > 0
         assert "active" in client.get("/api/alerts").json()
+        series = client.get("/api/stats/history").json()
+        assert series["tracks"] and series["alerts"]
         info = client.get("/api/replay").json()
         assert info["start"] < info["end"]
         r = client.post("/api/replay/control", json={"action": "speed", "value": 30})
@@ -193,6 +223,42 @@ def test_prediction_overlay_endpoint(sim: Path) -> None:
         assert client.get("/api/tracks/nope/predictions", params={"names": "cv"}).status_code == 404
         assert client.get(url, params={"names": "zzz"}).status_code == 422
         assert client.get(url).status_code == 422
+
+
+@pytest.mark.parametrize("cancel", [False, True])
+async def test_idle_socket_cleanup_without_tcp(sim: Path, cancel: bool) -> None:
+    """Drive ASGI directly so closing a test client cannot mask leaked subscribers."""
+    src = ReplaySource.from_path(sim, speed=0)
+    app = create_app(Settings(predictor="cv"), source=src, autostart=False)
+    incoming: asyncio.Queue[dict[str, Any]] = asyncio.Queue()
+    outgoing: asyncio.Queue[dict[str, Any]] = asyncio.Queue()
+    scope = {
+        "type": "websocket",
+        "path": "/ws/traffic",
+        "scheme": "ws",
+        "headers": [],
+        "query_string": b"",
+        "root_path": "",
+    }
+    async with app.router.lifespan_context(app):
+        pipe: Pipeline = app.state.pipeline
+        pipe.step(src.batches[0])
+        initial = asyncio.all_tasks()
+        task = asyncio.create_task(app(scope, incoming.get, outgoing.put))
+        async with asyncio.timeout(3):
+            await incoming.put({"type": "websocket.connect"})
+            assert (await outgoing.get())["type"] == "websocket.accept"
+            assert (await outgoing.get())["type"] == "websocket.send"
+            assert len(pipe._subscribers) == 1
+            if cancel:
+                task.cancel()
+                with pytest.raises(asyncio.CancelledError):
+                    await task
+            else:
+                await incoming.put({"type": "websocket.disconnect", "code": 1000})
+                await task
+        assert not pipe._subscribers
+        assert not asyncio.all_tasks() - initial
 
 
 def test_websocket_disconnect_while_idle(sim: Path) -> None:

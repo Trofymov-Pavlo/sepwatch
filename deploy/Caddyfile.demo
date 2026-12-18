@@ -1,0 +1,18 @@
+{$SITE_ADDRESS} {
+	encode gzip
+
+	@write {
+		not method GET HEAD
+	}
+	respond @write 405
+
+	@feed path /api/* /ws/traffic /health
+	handle @feed {
+		reverse_proxy backend:8000
+	}
+	handle {
+		root * /srv
+		try_files {path} /index.html
+		file_server
+	}
+}

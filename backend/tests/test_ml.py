@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 
 import numpy as np
@@ -133,15 +134,16 @@ def test_evaluate_end_to_end(dataset: pl.DataFrame, tmp_path: Path, days: list[P
 
     tr = dataset.filter(pl.col("day") == days[0].name)
     va = dataset.filter(pl.col("day") == days[1].name)
-    model = tmp_path / "models" / "gbm"
+    model = tmp_path / "models" / "custom-evaluation"
     train(tr, va, model, rounds=20)
     train_quantiles(tr, va, model, rounds=20)
     data = tmp_path / "dataset.parquet"
     dataset.write_parquet(data)
     out = tmp_path / "docs" / "evaluation.json"
-    res = evaluate([days[1]], data, model, out, thresholds=(0.5,))
+    gru = Path(__file__).resolve().parents[2] / "models" / "gru.npz"
+    res = evaluate([days[1]], data, model, out, thresholds=(0.5,), gru_path=gru)
     names = [r["predictor"] for r in res["conflicts"]]
-    assert names == ["cv", "ctrv", "gbm", "gbm p>=0.5"]
+    assert names == ["cv", "ctrv", "gbm", "gru", "gbm p>=0.5"]
     assert {e["predictor"] for e in res["errors"]} == {"cv", "gbm"}
     for e in res["errors"]:
         assert sum(e["causes"].values()) == e["false_alerts"]
@@ -154,3 +156,62 @@ def test_evaluate_end_to_end(dataset: pl.DataFrame, tmp_path: Path, days: list[P
         assert section in en
     assert "Précision" not in en and "fausses alertes" not in en  # nothing left untranslated
     assert en.count("|") == md.count("|")  # same tables, same numbers of cells
+
+
+def test_gru_report_requires_matching_baseline(tmp_path: Path) -> None:
+    from sepwatch.ml.evaluate import write_reports
+
+    docs = Path(__file__).resolve().parents[2] / "docs"
+    result = json.loads((docs / "evaluation.json").read_text())
+    gru = json.loads((docs / "gru.json").read_text())
+    (tmp_path / "gru.json").write_text(json.dumps(gru))
+    write_reports(tmp_path, result, None)
+    for name in ("EVALUATION.md", "EVALUATION.en.md"):
+        assert "TorchScript" in (tmp_path / name).read_text()
+    result["trajectory"][0]["n"] += 1
+    write_reports(tmp_path, result, None)
+    assert "TorchScript" not in (tmp_path / "EVALUATION.md").read_text()
+
+
+def test_compact_profile_and_temporal_split(dataset: pl.DataFrame, tmp_path: Path) -> None:
+    from sepwatch.ml.gbm import INPUTS, train_compact
+
+    with pytest.raises(ValueError, match="overlap"):
+        train_compact(dataset, dataset, tmp_path)
+    with pytest.raises(ValueError, match="required"):
+        train_compact(dataset, dataset.head(0), tmp_path)
+    root = Path(__file__).resolve().parents[2] / "models" / "compact" / "gbm"
+    m = GBMPredictor.load(root)
+    assert m.quantiles is not None
+    q = m.quantiles
+    assert q.vertical_scale is not None and np.all(q.vertical_scale > 0)
+    x = dataset.head(100).select(INPUTS).to_numpy()
+    lo, hi = q.band(x)
+    raw_lo = q.lo["rz"].predict(x) * x[:, -1]
+    raw_hi = q.hi["rz"].predict(x) * x[:, -1]
+    np.testing.assert_allclose((lo[:, 2] + hi[:, 2]) / 2, (raw_lo + raw_hi) / 2, atol=1e-10)
+    factor = q.vertical_scale[np.searchsorted(q.horizons, x[:, -1])]
+    np.testing.assert_allclose(hi[:, 2] - lo[:, 2], np.maximum(raw_hi - raw_lo, 2) * factor)
+
+
+def test_gru_replay_history_is_causal_and_per_flight() -> None:
+    from sepwatch.ml.gru import GRUReplay
+
+    model = GRUReplay(Path(__file__).resolve().parents[2] / "models" / "gru.npz")
+    tracker = Tracker()
+    for t in range(0, 100, 10):
+        tracker.update(Batch(t, [make_sv("a", t, X0 + t * 170, Y0, 9000, 170, 0)]))
+        if t >= 20:
+            x = model.sequences(tracker.active(), t)
+    age = FEATURES.index("hist_s")
+    assert x[0, :, age].tolist() == [30, 30, 30, 60, 90]
+    new_tracker = Tracker()
+    for t in (100, 110, 120):
+        new_tracker.update(Batch(t, [make_sv("a", t, X0, Y0, 9000, 170, 0)]))
+    x = model.sequences(new_tracker.active(), 120)
+    assert x[0, :, age].tolist() == [20] * 5
+    pred = model.predict(new_tracker.active(), 120, np.array([0, 60, 120]))
+    assert pred.pos.shape == (1, 3, 3) and np.isfinite(pred.pos).all()
+    np.testing.assert_allclose(pred.pos[0, 0], new_tracker.active()[0].pos)
+    assert not model.predict([], 0, np.array([0, 60])).ids
+    assert set(model.history) == {0}

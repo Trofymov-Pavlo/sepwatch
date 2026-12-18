@@ -13,6 +13,7 @@ Vérité terrain : pertes de séparation réellement observées entre les pistes
 | CV | 328 | 0.18 | 1.00 | 67.2 | 490 s |
 | CTRV | 371 | 0.16 | 1.00 | 78.0 | 490 s |
 | GBM | 268 | 0.23 | 1.00 | 51.2 | 510 s |
+| GRU | 332 | 0.19 | 1.00 | 67.0 | 500 s |
 | GBM P ≥ 0.3 | 321 | 0.18 | 1.00 | 65.5 | 480 s |
 | GBM P ≥ 0.5 | 141 | 0.43 | 1.00 | 20.0 | 380 s |
 | GBM P ≥ 0.7 | 98 | 0.60 | 1.00 | 9.8 | 300 s |
@@ -48,6 +49,41 @@ Le rappel reste à 100 % parce que les conflits injectés par le simulateur sont
 | 420 s | 9466 | 10728 | 7763 | -18 % | 49706 | 48864 |
 | 600 s | 18222 | 19754 | 15628 | -14 % | 81209 | 80299 |
 
+### GRU et LightGBM sur les mêmes pistes
+
+Le GRU utilise cinq observations espacées de 30 s. Pour les pistes récentes, la première observation est répétée à gauche. Le modèle apprend sur les jours 1 à 6 et la validation du jour 7 sélectionne les poids. Le tableau compare les erreurs horizontales moyennes sur les jours synthétiques 8 et 9.
+
+| Horizon | N | LightGBM (m) | GRU (m) | GRU vs GBM |
+|---|---:|---:|---:|---:|
+| 15 s | 44261 | 34 | 35 | +4.33% |
+| 30 s | 43359 | 65 | 68 | +5.59% |
+| 60 s | 42114 | 179 | 188 | +4.96% |
+| 90 s | 40877 | 363 | 377 | +4.01% |
+| 120 s | 39646 | 623 | 644 | +3.29% |
+| 180 s | 37213 | 1371 | 1395 | +1.77% |
+| 240 s | 34818 | 2458 | 2474 | +0.64% |
+| 300 s | 32477 | 3898 | 3900 | +0.07% |
+| 420 s | 27972 | 7763 | 7748 | -0.20% |
+| 600 s | 21535 | 15628 | 15585 | -0.27% |
+
+Le tableau des conflits donne aussi le rappel et le préavis du GRU en replay.
+
+[TorchScript · 11550 paramètres](../backend/train_gru.py) · [JSON](gru.json)
+
+### Où la vitesse constante échoue-t-elle ?
+
+Le [notebook](../backend/exploration.ipynb) reproduit les journées synthétiques day8 et day9. Chaque piste confirmée est échantillonnée toutes les 30 s. La phase est déterminée au départ de la prédiction, sans lissage.
+
+![Répartition des prédictions par phase de vol](cv/phases.png)
+
+À deux minutes, l'erreur horizontale moyenne atteint 2 032 m en montée contre 770 m en croisière. Seules les prédictions dont la cible est encore observable sont retenues. À cet horizon, le palier bas ne compte que 79 échantillons sur 39 646.
+
+![Erreurs horizontale et verticale par phase et par horizon](cv/errors.png)
+
+Deux cas extrêmes illustrent l'effet d'un changement de vitesse. Après le virage, l'avion se trouve à 25 km à droite de la route prévue. Lors de la mise en palier, la projection prolonge la montée et surestime l'altitude de 1 458 m à deux minutes.
+
+![Virage et mise en palier sur deux vols simulés](cv/examples.png)
+
 ## Pendant les manœuvres (virage > 0,5 °/s ou |vz| > 2,5 m/s)
 
 | Horizon | Échantillons | CV moy. | CTRV moy. | GBM moy. | GBM vs CV |
@@ -80,7 +116,7 @@ Le rappel reste à 100 % parce que les conflits injectés par le simulateur sont
 
 ## Calibration de l'incertitude (SW-095)
 
-Part des positions réelles comprises dans l'intervalle p10-p90 prévu (objectif : 80 %). Quantiles LightGBM, élargis par une correction conforme calculée sur le jour de validation.
+Part des positions réelles comprises dans l'intervalle p10-p90 prévu (objectif : 80 %). Quantiles LightGBM ajustés par une correction conforme calculée sur le jour de validation.
 
 | Horizon | Le long de la route | En travers | Vertical |
 |---|---|---|---|
@@ -95,7 +131,7 @@ Part des positions réelles comprises dans l'intervalle p10-p90 prévu (objectif
 | 420 s | 80% | 79% | 93% |
 | 600 s | 80% | 79% | 93% |
 
-La couverture verticale dépasse 80 % parce que les trois quarts des résidus verticaux sont exactement nuls (avion en palier) : l'intervalle les contient tous.
+La couverture verticale dépasse 85 % à tous les horizons. Les nombreux résidus nuls en palier limitent la précision de la correction additive.
 
 ## Analyse des erreurs (SW-099)
 

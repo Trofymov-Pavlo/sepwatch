@@ -11,6 +11,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
+from uuid import uuid4
 
 import numpy as np
 
@@ -25,6 +26,8 @@ from sepwatch.models import AlertStatus, Batch
 from sepwatch.prediction.base import Predictor
 from sepwatch.prediction.registry import make_predictor
 from sepwatch.snapshot import SCHEMA_VERSION, alert_payload, prediction_paths, tracks_payload
+from sepwatch.stats_history import StatsHistory
+from sepwatch.storage.timescale import Cycle, Recorder, postgres_writer
 from sepwatch.tracking.tracker import Tracker
 
 log = logging.getLogger(__name__)
@@ -44,7 +47,9 @@ class CycleStats:
 class Pipeline:
     def __init__(self, settings: Settings, source: TrafficSource) -> None:
         self.settings = settings
+        self.recorder: Recorder | None = None
         self.source = source
+        self.run_id = uuid4()
         self.cleaner = Cleaner()
         self.tracker = Tracker()
         self.zones = ZoneMap.from_file(settings.zones_path) if settings.zones_path else None
@@ -64,6 +69,7 @@ class Pipeline:
         self.times = self.detector.sample_times(settings.detection_step_s)
         self._compare_predictors: dict[str, Predictor] = {}  # loaded on demand (SW-078)
         self.stats = CycleStats()
+        self.stats_history = StatsHistory()  # survives replay loops and seeks
         self.history: deque[dict[str, Any]] = deque(maxlen=2000)  # closed alerts
         self.last_snapshot: dict[str, Any] | None = None
         self._subscribers: set[asyncio.Queue[dict[str, Any]]] = set()
@@ -95,6 +101,7 @@ class Pipeline:
 
     def reset(self) -> None:
         """Called when time jumps backwards (replay seek or loop)."""
+        self.run_id = uuid4()
         self.cleaner = Cleaner()
         self.tracker = Tracker()
         self.alerts = AlertManager(
@@ -130,13 +137,17 @@ class Pipeline:
         candidates = self.detector.detect(traj)
         t = lap("detect", t)
         active = self.alerts.update(candidates, batch.t)
+        for al in active:
+            al.predictor = al.predictor or self.predictor.name
+        self.stats_history.record(batch.t, len(tracks), active)
         self._observe_outcomes(batch.t)
-        for closed in self.alerts.drain_closed():
+        closed_alerts = self.alerts.drain_closed()
+        for closed in closed_alerts:
             self._close(closed)
         t = lap("alerts", t)
 
         callsigns = {tr.icao24: tr.callsign for tr in tracks}
-        snapshot = {
+        snapshot: dict[str, Any] = {
             "schema_version": SCHEMA_VERSION,
             "t": batch.t,
             "mode": self.source.mode,
@@ -144,6 +155,21 @@ class Pipeline:
             "tracks": tracks_payload(tracks, batch.t, traj),
             "alerts": [alert_payload(a, callsigns) for a in active],
         }
+        if self.recorder is not None:
+            events = [*snapshot["alerts"], *(alert_payload(a, {}) for a in closed_alerts)]
+            self.recorder.submit(
+                Cycle(
+                    self.run_id,
+                    batch.t,
+                    tuple(batch.states),
+                    tuple(
+                        (tr.icao24, tr.first_seen, tr.t, tr.callsign, tr.phase.value)
+                        for tr in tracks
+                    ),
+                    tuple(events),
+                    self.predictor.name,
+                )
+            )
         lap("serialize", t)
         timings["total"] = round((time.perf_counter() - t_start) * 1000, 2)
         self.stats.cycle += 1
@@ -179,6 +205,8 @@ class Pipeline:
         al.outcome = al.outcome or "false_alert"
         self.stats.outcomes[al.outcome] = self.stats.outcomes.get(al.outcome, 0) + 1
         self.history.append(alert_payload(al, {}))
+        if al.predictor is not None:
+            self.stats_history.close(al.predictor, al.outcome)
 
     def stats_payload(self) -> dict[str, Any]:
         out: dict[str, Any] = {
@@ -189,6 +217,13 @@ class Pipeline:
             "outcomes": self.stats.outcomes,
             "rejections": dict(self.cleaner.rejections),
         }
+        if self.recorder is not None:
+            out["database"] = {
+                "queued": self.recorder.queue.qsize(),
+                "written": self.recorder.written,
+                "failed": self.recorder.failed,
+                "dropped": self.recorder.dropped,
+            }
         budget = getattr(self.source, "budget", None)
         if budget is not None:
             out["credits_left"] = budget.remaining(datetime.now(UTC))
@@ -216,6 +251,9 @@ class Pipeline:
                 q.put_nowait(snap)
 
     def start(self) -> None:
+        if self.settings.database_url:
+            writer = postgres_writer(self.settings.database_url.get_secret_value())
+            self.recorder = Recorder(writer)
         self._task = asyncio.create_task(self.run(), name="pipeline")
 
     async def stop(self) -> None:
@@ -223,4 +261,6 @@ class Pipeline:
             self._task.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await self._task
+        if self.recorder is not None:
+            await asyncio.to_thread(self.recorder.close)
         await self.source.close()

@@ -8,7 +8,8 @@ keeps the problem small and makes the baseline the natural fallback (residual = 
 Quantile models give a p10-p90 band for each residual. Raw quantile regression is often
 over-confident, so the band is widened by a split-conformal correction computed on the
 validation day: the smallest margin that puts 80 % of validation residuals inside the band,
-per target and per horizon.
+per target and per horizon. Compact vertical bands use a relative correction because many
+level-flight residuals are exactly zero.
 """
 
 from __future__ import annotations
@@ -23,7 +24,12 @@ import lightgbm as lgb
 import numpy as np
 import polars as pl
 
-from sepwatch.ml.features import FEATURES, feature_matrix, frames
+from sepwatch.ml.features import (
+    FEATURES,
+    feature_matrix,
+    interpolate_horizons,
+    positions_from_residuals,
+)
 from sepwatch.prediction.base import FloatArray, TrajectoryBatch, clip_altitude, current_states
 from sepwatch.tracking.tracker import Track
 
@@ -52,7 +58,12 @@ PARAMS: dict[str, Any] = {
 
 
 def train(
-    train_df: pl.DataFrame, val_df: pl.DataFrame, out: Path, rounds: int = 800
+    train_df: pl.DataFrame,
+    val_df: pl.DataFrame,
+    out: Path,
+    rounds: int = 800,
+    *,
+    compact: bool = False,
 ) -> dict[str, Any]:
     out.mkdir(parents=True, exist_ok=True)
     meta: dict[str, Any] = {
@@ -63,10 +74,14 @@ def train(
         "rows_train": train_df.height,
         "best_iteration": {},
     }
+    if compact:
+        meta["profile"] = "compact"
     xtr = train_df.select(INPUTS).to_numpy()
     xva = val_df.select(INPUTS).to_numpy()
     for target in TARGETS:
         params = {**PARAMS, "alpha": 1.0} if target == "rz" else PARAMS
+        if compact:
+            params = {**params, "learning_rate": 0.18, "num_threads": 6, "force_col_wise": True}
         # residuals grow with the horizon: learn residual / h so all horizons weigh the same
         ytr = train_df[target].to_numpy() / train_df["h"].to_numpy()
         yva = val_df[target].to_numpy() / val_df["h"].to_numpy()
@@ -95,7 +110,12 @@ def _qname(target: str, q: float) -> str:
 
 
 def train_quantiles(
-    train_df: pl.DataFrame, val_df: pl.DataFrame, out: Path, rounds: int = 400
+    train_df: pl.DataFrame,
+    val_df: pl.DataFrame,
+    out: Path,
+    rounds: int = 400,
+    *,
+    compact: bool = False,
 ) -> dict[str, Any]:
     """p10 / p90 models for each residual, then split-conformal widening on val_df (SW-095)."""
     out.mkdir(parents=True, exist_ok=True)
@@ -104,11 +124,15 @@ def train_quantiles(
     h_tr, h_va = train_df["h"].to_numpy(), val_df["h"].to_numpy()
     horizons = sorted(val_df["h"].unique().to_list())
     meta: dict[str, Any] = {"quantiles": [Q_LO, Q_HI], "horizons": horizons, "conformal": {}}
+    if compact:
+        meta["profile"] = "compact"
     for target in TARGETS:
         ytr, yva = train_df[target].to_numpy() / h_tr, val_df[target].to_numpy() / h_va
         band = []
         for q in (Q_LO, Q_HI):
             params = {**PARAMS, "objective": "quantile", "alpha": q}
+            if compact:
+                params.update(learning_rate=0.15, num_threads=4, force_col_wise=True)
             dtr = lgb.Dataset(xtr, ytr, feature_name=INPUTS)
             dva = lgb.Dataset(xva, yva, reference=dtr)
             booster = lgb.train(
@@ -122,13 +146,34 @@ def train_quantiles(
             band.append(np.asarray(booster.predict(xva, num_iteration=booster.best_iteration)))
         lo, hi = band[0] * h_va, band[1] * h_va
         y = val_df[target].to_numpy()
-        score = np.maximum(lo - y, y - hi)  # > 0 when y is outside the band
-        meta["conformal"][target] = [
-            float(np.quantile(score[h_va == h], Q_HI - Q_LO)) for h in horizons
-        ]
+        if compact and target == "rz":
+            # Use a relative score with a one-metre half-width floor. A fixed additive
+            # correction produces many tied scores on level flights.
+            score = np.abs(y - (lo + hi) / 2) / np.maximum((hi - lo) / 2, 1.0)
+            meta["vertical_scale"] = [
+                float(np.quantile(score[h_va == h], Q_HI - Q_LO)) for h in horizons
+            ]
+            meta["conformal"][target] = [0.0] * len(horizons)
+        else:
+            score = np.maximum(lo - y, y - hi)
+            meta["conformal"][target] = [
+                float(np.quantile(score[h_va == h], Q_HI - Q_LO)) for h in horizons
+            ]
         log.info("quantiles trained", extra={"target": target})
     (out / "quantiles.json").write_text(json.dumps(meta, indent=2))
     return meta
+
+
+def train_compact(train_df: pl.DataFrame, val_df: pl.DataFrame, out: Path) -> None:
+    """Train a self-contained low-latency profile, including all six quantile models."""
+    if train_df.is_empty() or val_df.is_empty():
+        raise ValueError("training and validation data are required")
+    if set(train_df["day"].unique()) & set(val_df["day"].unique()):
+        raise ValueError("training and validation days overlap")
+    if set(train_df["h"].unique()) != set(val_df["h"].unique()):
+        raise ValueError("training and validation horizons differ")
+    train(train_df, val_df, out, rounds=300, compact=True)
+    train_quantiles(train_df, val_df, out, rounds=70, compact=True)
 
 
 def predict_residuals(boosters: dict[str, lgb.Booster], df: pl.DataFrame) -> dict[str, np.ndarray]:
@@ -145,6 +190,7 @@ class QuantileModel:
     hi: dict[str, lgb.Booster]
     horizons: FloatArray
     margin: dict[str, FloatArray]
+    vertical_scale: FloatArray | None = None
 
     @classmethod
     def load(cls, path: Path) -> QuantileModel | None:
@@ -160,6 +206,9 @@ class QuantileModel:
             lo={t: booster(t, Q_LO) for t in TARGETS},
             hi={t: booster(t, Q_HI) for t in TARGETS},
             horizons=np.array(meta["horizons"], dtype=float),
+            vertical_scale=np.asarray(meta["vertical_scale"], dtype=float)
+            if "vertical_scale" in meta
+            else None,
             margin={t: np.array(meta["conformal"][t], dtype=float) for t in TARGETS},
         )
 
@@ -169,6 +218,11 @@ class QuantileModel:
         k = np.clip(np.searchsorted(self.horizons, h), 0, len(self.horizons) - 1)
         lo = np.stack([self.lo[t].predict(x) * h - self.margin[t][k] for t in TARGETS], axis=-1)
         hi = np.stack([self.hi[t].predict(x) * h + self.margin[t][k] for t in TARGETS], axis=-1)
+        if self.vertical_scale is not None:
+            center = (hi[:, 2] + lo[:, 2]) / 2
+            raw_half = (hi[:, 2] - lo[:, 2]) / 2
+            half = np.maximum(raw_half, 1.0) * self.vertical_scale[k]
+            lo[:, 2], hi[:, 2] = center - half, center + half
         return np.asarray(lo, dtype=float), np.asarray(hi, dtype=float)
 
 
@@ -183,16 +237,6 @@ def coverage(q: QuantileModel, df: pl.DataFrame) -> pl.DataFrame:
         .agg(pl.len().alias("n"), *[pl.col(f"cov_{t}").mean() for t in TARGETS])
         .sort("h")
     )
-
-
-def _interp_h(values: FloatArray, grid: FloatArray, h: FloatArray) -> FloatArray:
-    """Linear interpolation along axis 1 of (N, Hm, 3) values given at grid, with value 0 at 0."""
-    g = np.concatenate([[0.0], grid])
-    v = np.concatenate([np.zeros((values.shape[0], 1, 3)), values], axis=1)
-    idx = np.clip(np.searchsorted(g, h, side="right") - 1, 0, len(g) - 2)
-    w = np.clip((h - g[idx]) / (g[idx + 1] - g[idx]), 0.0, 1.0)
-    out: FloatArray = v[:, idx] * (1 - w)[None, :, None] + v[:, idx + 1] * w[None, :, None]
-    return out
 
 
 class GBMPredictor:
@@ -237,17 +281,11 @@ class GBMPredictor:
         x = self._inputs(f, self.model_h)
         res_m = np.stack([self.boosters[t].predict(x) for t in TARGETS], axis=-1) * x[:, -1:]
         res_m = np.asarray(res_m, dtype=float).reshape(len(tracks), len(self.model_h), 3)
-        # residuals at the model horizons, interpolated to the requested ones (residual(0) = 0)
-        res = _interp_h(res_m, self.model_h, h)
-        u, right = frames(s[:, 3:5])
-        dx = res[..., 0] * u[:, 0:1] + res[..., 1] * right[:, 0:1]
-        dy = res[..., 0] * u[:, 1:2] + res[..., 1] * right[:, 1:2]
-        cv = s[:, None, :3] + s[:, None, 3:] * h[None, :, None]
-        pos = cv + np.stack([dx, dy, res[..., 2]], axis=-1)
+        pos, u = positions_from_residuals(s, res_m, self.model_h, h)
         sigma = None
         if self.quantiles is not None:
             hs = np.array([v for v in SIGMA_HORIZONS if v in self.quantiles.horizons])
             lo, hi = self.quantiles.band(self._inputs(f, hs))
             width = np.maximum(hi - lo, 0.0).reshape(len(tracks), len(hs), 3)
-            sigma = _interp_h(width / (2 * Z_80), hs, h)
+            sigma = interpolate_horizons(width / (2 * Z_80), hs, h)
         return TrajectoryBatch(ids, t0, h, clip_altitude(pos), sigma=sigma, along=u)
