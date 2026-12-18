@@ -2,13 +2,13 @@
 
 > Référence d'architecture : [ARCHITECTURE.md](ARCHITECTURE.md)
 
-## État d'avancement (17/12/2026)
+## État d'avancement (18/12/2026)
 
 | État | Stories |
 |------|---------|
-| ✅ Fait | SW-001 à SW-006, SW-010 à SW-015, SW-020, SW-021, SW-030 à SW-033, SW-040 à SW-043, SW-050 à SW-056, SW-060, SW-064 à SW-066, SW-070 à SW-07A, SW-080 à SW-082, SW-090, SW-091, SW-093, SW-095, SW-096, SW-097 à SW-100, SW-111, SW-112, SW-114 |
-| 🟡 Partiel | SW-016 (échantillon **synthétique**, pas encore de vraies données OpenSky) · SW-022 (aéroports dans le frontend, pas de GeoJSON partagé) · SW-092 (inférence 24 ms pour 150 avions mais 76 ms pour 500 avec les quantiles, objectif 30 ms : voir le test de charge) · SW-110 (GIF fait sur trafic synthétique, pas encore en live) · SW-113 (fiche rédigée dans `docs/private/`, à relire) |
-| ⬜ À faire | SW-061 à SW-063 (TimescaleDB : le stockage est en Parquet pour l'instant, voir ADR 005), SW-094, SW-101, SW-102 |
+| ✅ Fait | SW-001 à SW-006, SW-010 à SW-015, SW-020 à SW-022, SW-030 à SW-033, SW-040 à SW-043, SW-050 à SW-056, SW-060, SW-063 à SW-066, SW-070 à SW-07A, SW-080 à SW-082, SW-090 à SW-100, SW-111 à SW-114 |
+| 🟡 Partiel | SW-016 (extraction, pseudonymisation et replay testés, données OpenSky à collecter) · SW-061 (migrations et politiques à valider sur TimescaleDB) · SW-062 (file testée, débit SQL à mesurer) · SW-101 (démo HTTPS en lecture seule configurée, URL à valider sur VPS) · SW-102 (collecte Docker et alerte ntfy implémentées, déploiement VPS à valider) · SW-110 (GIF fait sur trafic synthétique, pas encore en live) |
+| ⬜ À faire | Aucun ticket entièrement vierge. Les validations restantes figurent ci-dessus. |
 
 SW-096 (`sepwatch ml inject`) est validé sur du trafic synthétique : 500 conflits et 500 quasi-conflits demandent environ 5 jours de 2 h. Les vols décalés ne sont plus déconflictés entre eux, ce qui ajoute des conflits non prévus ; la vérité terrain, calculée sur les positions, les compte correctement.
 
@@ -163,6 +163,13 @@ Conversions m↔ft, m/s↔kt, m↔NM ; distance horizontale et séparation verti
 GeoJSON des aéroports suisses (code OACI, coordonnées) et des frontières ; secteurs ou TMA si trouvables en open data.
 - **CA** : chargés par le backend (features ML) et par le frontend (fond de carte) ; source et licence documentées.
 
+Le [GeoJSON partagé](../backend/src/sepwatch/geo/reference.geojson) est servi par `GET /api/reference`. Les coordonnées sont en degrés WGS84, longitude puis latitude. Le tracé sert uniquement de repère visuel et ne définit aucune règle de séparation.
+
+- Frontière suisse simplifiée, extraite de [Natural Earth à 1:50 millions](https://github.com/nvkelso/natural-earth-vector/blob/master/geojson/ne_50m_admin_0_countries.geojson), entité CHE, [domaine public](https://www.naturalearthdata.com/about/terms-of-use/).
+- Bâle-Mulhouse (LFSB, en France), Berne (LSZB), Lugano (LSZA) et Sion (LSGS) reprennent les coordonnées de [OurAirports](https://ourairports.com/data/) (domaine public). Ces points servent à l’affichage.
+- Zurich (LSZH) et Genève (LSGG) conservent les positions et altitudes approximatives du simulateur SepWatch au commit `044f8ce` (données internes de démonstration, sans licence externe identifiée). Ce sont les deux seuls repères du modèle entraîné. Changer cette sélection demande de régénérer les données et de réentraîner le modèle.
+- Les zones de démonstration de SW-056 restent séparées du fond de carte. Elles ne représentent pas les TMA officielles.
+
 ---
 
 ## E3 — Tracking
@@ -279,6 +286,8 @@ Tables de ARCHITECTURE §4.9, hypertables, compression après 7 jours, rétentio
 Export partitionné par date pour le replay et le ML.
 - **CA** : exécution planifiée ; un export relancé ne crée pas de doublons.
 
+Le service `daily` compacte les partitions horaires Parquet du recorder conformément à ADR 005. La source TimescaleDB reste différée.
+
 ### SW-064 · WebSocket `/ws/traffic` — P0 · M
 Diffusion du snapshot à chaque cycle, avec `schema_version`. Gestion de plusieurs clients et de la déconnexion. Message initial complet à la connexion.
 - **CA** :
@@ -380,6 +389,10 @@ Un modèle par horizon et par axe, qui prédit le résidu. Recherche d'hyperpara
   - importance des features exportée ;
   - inférence < 30 ms pour 500 avions.
 
+Les [poids compacts](../models/compact/model_card.md) atteignent les trois critères sur le trafic synthétique. Le gain à 5 minutes est de 21,7 %. La prédiction à 500 avions prend 25,7 ms en médiane avec quantiles (médiane des p95 de 27,9 ms). Les importances sont exportées. Cette version utilise un modèle par axe avec horizon en entrée, sept essais manuels et des rapports JSON. Le suivi MLflow et la recherche Optuna du plan initial restent hors de cette réalisation.
+
+Historique du profil de référence. Essai ciblé sur 500 avions avec quantiles, trois exécutions de 20 cycles de `sepwatch.bench.run` avec la graine par défaut. La régression linéaire directe du taux de virage remplace `numpy.polyfit` sur chaque piste. Les trois médianes de prédiction passent de 74,0 / 73,9 / 73,0 ms à 63,9 / 73,0 / 64,6 ms. Les p95 restent variables (66,6 à 126,7 ms après optimisation). Le test de charge complet dans `loadtest.json` est antérieur à cette mesure. Aucun arbre supprimé. La variante tronquée à 300 arbres ramenait le gain à 5 minutes à 18,9 % sur les jours 8 et 9.
+
 ### SW-093 · Intégration `GBMPredictor` — P0 · M
 Chargement de l'artefact, construction des features en ligne à partir du tracker (**le même code** que le dataset builder), retour automatique à CTRV si le modèle manque.
 - **CA** : un test vérifie que les features en ligne et hors ligne sont identiques pour un même instant.
@@ -391,6 +404,8 @@ GRU ou petit Transformer sur les 2 à 5 dernières minutes de la piste, sortie m
 ### SW-095 · Prédiction probabiliste (quantiles) — P1 · M
 Variantes quantiles (p10, p50, p90) du meilleur modèle.
 - **CA** : couverture de l'intervalle p10–p90 entre 75 et 85 % sur le jeu de test ; alimente SW-055 et SW-079.
+
+Sur le [profil compact](compact/EVALUATION.md), les 30 couples axe-horizon sont dans la cible de couverture, y compris à la verticale. La version historique garde son calibrage initial pour reproduire les résultats publiés.
 
 ### SW-096 · Injection de conflits synthétiques réalistes — P0 · M
 Prendre deux vols réels du jeu de test et décaler l'un dans le temps pour que leurs trajectoires réelles se croisent sous les minima. Les manœuvres restent réalistes et la vérité terrain est connue.

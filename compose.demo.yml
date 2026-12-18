@@ -1,0 +1,40 @@
+# Public, read-only replay. No OpenSky or recording credentials are passed to either service.
+services:
+  backend:
+    build: ./backend
+    environment:
+      SEPWATCH_MODE: replay
+      SEPWATCH_REPLAY_LOOP: "true"
+      SEPWATCH_REPLAY_SPEED: "10"
+      SEPWATCH_PREDICTOR: gbm
+      SEPWATCH_CONFLICT_PROBABILITY_THRESHOLD: "0.5"
+    volumes:
+      - ./models/gbm:/app/models/gbm:ro
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=5)"]
+      interval: 10s
+      retries: 5
+    restart: unless-stopped
+
+  web:
+    build:
+      context: ./web
+      args:
+        VITE_PUBLIC_REPLAY: "true"
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:?Set the public DNS hostname}
+    volumes:
+      - ./deploy/Caddyfile.demo:/etc/caddy/Caddyfile:ro
+      - certificates:/data
+      - config:/config
+    ports:
+      - "80:80"
+      - "443:443"
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  certificates:
+  config:

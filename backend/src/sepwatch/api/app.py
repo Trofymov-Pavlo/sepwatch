@@ -9,6 +9,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Annotated, Any, Literal
 
+import anyio
 import numpy as np
 from fastapi import FastAPI, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
@@ -19,6 +20,7 @@ from pydantic import BaseModel
 from sepwatch.api.metrics import make_registry
 from sepwatch.config import Settings, SourceMode, get_settings
 from sepwatch.geo.projection import lv95_to_wgs84
+from sepwatch.geo.reference import REFERENCE
 from sepwatch.ingest.base import TrafficSource
 from sepwatch.ingest.replay import ReplaySource
 from sepwatch.pipeline import Pipeline
@@ -69,8 +71,10 @@ def create_app(
         if autostart:
             pipeline.start()
         log.info("pipeline started", extra={"mode": pipeline.source.mode})
-        yield
-        await pipeline.stop()
+        try:
+            yield
+        finally:
+            await pipeline.stop()
 
     app = FastAPI(title="SepWatch", version="0.1.0", lifespan=lifespan)
     app.add_middleware(
@@ -168,6 +172,10 @@ def create_app(
             raise HTTPException(404, "unknown track")
         return {"t": p.tracker.t, "horizons": horizons.tolist(), "paths": paths}
 
+    @app.get("/api/reference")
+    async def reference() -> dict[str, Any]:
+        return REFERENCE
+
     @app.get("/api/zones")
     async def zones(request: Request) -> dict[str, Any]:
         """Zones with their own horizontal minimum, for display (SW-056)."""
@@ -227,6 +235,7 @@ def create_app(
         # Sending is the only way to notice a gone client, and nothing is sent while the
         # replay is paused: watch for the disconnect message as well.
         gone = asyncio.ensure_future(_wait_disconnect(ws))
+        nxt: asyncio.Future[dict[str, Any]] | None = None
         try:
             if p.last_snapshot is not None:
                 await ws.send_json(p.last_snapshot)
@@ -234,15 +243,20 @@ def create_app(
                 nxt = asyncio.ensure_future(q.get())
                 await asyncio.wait({nxt, gone}, return_when=asyncio.FIRST_COMPLETED)
                 if gone.done():
-                    nxt.cancel()
                     break
                 await ws.send_json(nxt.result())
         except (WebSocketDisconnect, RuntimeError):
             pass
         finally:
-            gone.cancel()
             p.unsubscribe(q)
-            with contextlib.suppress(Exception):
+            pending: list[asyncio.Future[Any]] = [gone] if nxt is None else [gone, nxt]
+            for task in pending:
+                task.cancel()
+            # A client may cancel its request scope during disconnect. Finish reaping
+            # the two local tasks even if the scope has already been cancelled.
+            with anyio.CancelScope(shield=True):
+                await asyncio.gather(*pending, return_exceptions=True)
+            with contextlib.suppress(Exception, asyncio.CancelledError):
                 await ws.close()
 
     return app

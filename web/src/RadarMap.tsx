@@ -1,14 +1,14 @@
 import { useEffect, useMemo, useState } from 'react'
 import DeckGL from '@deck.gl/react'
-import { IconLayer, LineLayer, PathLayer, PolygonLayer, ScatterplotLayer, TextLayer } from '@deck.gl/layers'
+import { GeoJsonLayer, IconLayer, LineLayer, PathLayer, PolygonLayer, ScatterplotLayer, TextLayer } from '@deck.gl/layers'
 import type { PickingInfo, MapViewState } from '@deck.gl/core'
 import { Map } from 'react-map-gl/maplibre'
+import type { Reference } from './api'
 import { COMPARE_COLORS } from './colors'
 import type { Alert, Comparison, Filters, Snapshot, Track, Zone } from './types'
 import type { Timing } from './useTraffic'
 
 const MAP_STYLE = 'https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json'
-export const INITIAL_VIEW: MapViewState = { longitude: 8.2, latitude: 46.8, zoom: 7.3 }
 
 type RGBA = [number, number, number, number]
 const C_TRAFFIC: RGBA = [61, 220, 151, 255]
@@ -22,15 +22,6 @@ const ARROW = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(
     '<path d="M32 4 L44 52 L32 44 L20 52 Z" fill="white"/></svg>',
 )}`
 const ICON = { url: ARROW, width: 64, height: 64, mask: true }
-const AIRPORTS: { icao: string; pos: [number, number] }[] = [
-  { icao: 'LSZH', pos: [8.5492, 47.4647] },
-  { icao: 'LSGG', pos: [6.109, 46.2381] },
-  { icao: 'LFSB', pos: [7.5292, 47.59] },
-  { icao: 'LSZB', pos: [7.4971, 46.9141] },
-  { icao: 'LSZA', pos: [8.9106, 46.0040] },
-  { icao: 'LSGS', pos: [7.3267, 46.2196] },
-]
-
 const LEADER_INDEX = { 1: 0, 2: 1, 5: 2 } as const
 
 /** Position moved along its velocity for `dt` simulated seconds (smooth display between cycles). */
@@ -63,6 +54,7 @@ interface Props {
   selectedTrack: string | null
   selectedAlert: number | null
   comparison: Comparison | null
+  reference: Reference | null
   zones: Zone[]
   viewState: MapViewState
   onViewState: (v: MapViewState) => void
@@ -173,6 +165,23 @@ export function RadarMap(p: Props) {
     })
 
   const layers = [
+    p.reference && new GeoJsonLayer<{ icao?: string }>({
+      id: 'reference',
+      data: p.reference,
+      pointType: 'circle+text',
+      filled: false,
+      stroked: true,
+      getLineColor: (f) => f.geometry.type === 'Point' ? [120, 150, 160, 200] : [120, 150, 160, 115],
+      getLineWidth: (f) => f.geometry.type === 'Point' ? 1.5 : 1,
+      lineWidthUnits: 'pixels',
+      getPointRadius: 4,
+      pointRadiusUnits: 'pixels',
+      getText: (f: Reference['features'][number]) => f.properties.icao ?? '',
+      getTextColor: [120, 150, 160, 220],
+      getTextSize: 10,
+      getTextPixelOffset: [0, 12],
+      textFontFamily: 'ui-monospace, Menlo, monospace',
+    }),
     // zones with their own separation minimum (SW-056)
     new PolygonLayer<Zone>({
       id: 'zones',
@@ -213,27 +222,6 @@ export function RadarMap(p: Props) {
       getLineWidth: 1,
       lineWidthUnits: 'pixels',
       updateTriggers: { getPolygon: now, getFillColor: [p.selectedTrack, alertLevel], getLineColor: [p.selectedTrack, alertLevel] },
-    }),
-    new ScatterplotLayer<(typeof AIRPORTS)[number]>({
-      id: 'airports',
-      data: AIRPORTS,
-      getPosition: (a) => a.pos,
-      getRadius: 4,
-      radiusUnits: 'pixels',
-      stroked: true,
-      filled: false,
-      getLineColor: [120, 150, 160, 200],
-      lineWidthMinPixels: 1.5,
-    }),
-    new TextLayer<(typeof AIRPORTS)[number]>({
-      id: 'airport-labels',
-      data: AIRPORTS,
-      getPosition: (a) => a.pos,
-      getText: (a) => a.icao,
-      getColor: [120, 150, 160, 220],
-      getSize: 10,
-      getPixelOffset: [0, 12],
-      fontFamily: 'ui-monospace, Menlo, monospace',
     }),
     new PathLayer<DisplayTrack>({
       id: 'trails',

@@ -276,6 +276,15 @@
       "gt_conflicts": 59
     },
     {
+      "predictor": "gru",
+      "alerts": 332,
+      "precision": 0.193,
+      "recall": 1.0,
+      "false_alerts_per_h": 67.0,
+      "median_lead_s": 500.0,
+      "gt_conflicts": 59
+    },
+    {
       "predictor": "gbm p>=0.3",
       "alerts": 321,
       "precision": 0.184,

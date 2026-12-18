@@ -13,6 +13,7 @@ Ground truth: separation losses actually observed between tracks (< 5 NM and < 8
 | CV | 328 | 0.18 | 1.00 | 67.2 | 490 s |
 | CTRV | 371 | 0.16 | 1.00 | 78.0 | 490 s |
 | GBM | 268 | 0.23 | 1.00 | 51.2 | 510 s |
+| GRU | 332 | 0.19 | 1.00 | 67.0 | 500 s |
 | GBM P ≥ 0.3 | 321 | 0.18 | 1.00 | 65.5 | 480 s |
 | GBM P ≥ 0.5 | 141 | 0.43 | 1.00 | 20.0 | 380 s |
 | GBM P ≥ 0.7 | 98 | 0.60 | 1.00 | 9.8 | 300 s |
@@ -48,6 +49,27 @@ Recall stays at 100% because the conflicts injected by the simulator are straigh
 | 420 s | 9466 | 10728 | 7763 | -18% | 49706 | 48864 |
 | 600 s | 18222 | 19754 | 15628 | -14% | 81209 | 80299 |
 
+### GRU and LightGBM on the same tracks
+
+The GRU uses five observations 30 s apart. Short tracks are left-padded with their first observation. Training uses days 1 to 6 and day 7 selects the checkpoint. The table compares mean horizontal errors on synthetic days 8 and 9.
+
+| Horizon | N | LightGBM (m) | GRU (m) | GRU vs GBM |
+|---|---:|---:|---:|---:|
+| 15 s | 44261 | 34 | 35 | +4.33% |
+| 30 s | 43359 | 65 | 68 | +5.59% |
+| 60 s | 42114 | 179 | 188 | +4.96% |
+| 90 s | 40877 | 363 | 377 | +4.01% |
+| 120 s | 39646 | 623 | 644 | +3.29% |
+| 180 s | 37213 | 1371 | 1395 | +1.77% |
+| 240 s | 34818 | 2458 | 2474 | +0.64% |
+| 300 s | 32477 | 3898 | 3900 | +0.07% |
+| 420 s | 27972 | 7763 | 7748 | -0.20% |
+| 600 s | 21535 | 15628 | 15585 | -0.27% |
+
+The conflict table also reports GRU recall and lead time in replay.
+
+[TorchScript · 11550 parameters](../backend/train_gru.py) · [JSON](gru.json)
+
 ## During manoeuvres (turn > 0.5 °/s or |vz| > 2.5 m/s)
 
 | Horizon | Samples | CV mean | CTRV mean | GBM mean | GBM vs CV |
@@ -80,7 +102,7 @@ Recall stays at 100% because the conflicts injected by the simulator are straigh
 
 ## Uncertainty calibration (SW-095)
 
-Share of the actual positions that fall inside the predicted p10-p90 interval (target: 80%). LightGBM quantiles, widened by a conformal correction computed on the validation day.
+Share of the actual positions that fall inside the predicted p10-p90 interval (target: 80%). LightGBM quantiles adjusted by a conformal correction computed on the validation day.
 
 | Horizon | Along track | Cross track | Vertical |
 |---|---|---|---|
@@ -95,7 +117,7 @@ Share of the actual positions that fall inside the predicted p10-p90 interval (t
 | 420 s | 80% | 79% | 93% |
 | 600 s | 80% | 79% | 93% |
 
-Vertical coverage is above 80% because three quarters of the vertical residuals are exactly zero (aircraft in level flight): the interval contains all of them.
+Vertical coverage exceeds 85% at every horizon. Many zero residuals in level flight limit the precision of the additive correction.
 
 ## Error analysis (SW-099)
 

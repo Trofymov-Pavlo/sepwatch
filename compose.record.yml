@@ -1,0 +1,34 @@
+# Standalone stack, independent of the replay demo.
+services:
+  recorder:
+    build: ./backend
+    command: ["/app/.venv/bin/sepwatch", "record", "--out", "/app/data/raw", "--heartbeat", "/status/last-batch"]
+    environment:
+      SEPWATCH_OPENSKY_CLIENT_ID: ${SEPWATCH_OPENSKY_CLIENT_ID:?Missing OpenSky client ID}
+      SEPWATCH_OPENSKY_CLIENT_SECRET: ${SEPWATCH_OPENSKY_CLIENT_SECRET:?Missing OpenSky secret}
+    volumes:
+      - ./backend/data/raw:/app/data/raw
+      - status:/status
+    restart: unless-stopped
+    stop_grace_period: 1m
+
+  daily:
+    build: ./backend
+    command: ["/app/.venv/bin/python", "-m", "sepwatch.storage.daily"]
+    volumes:
+      - ./backend/data/raw:/app/data/raw:ro
+      - ./backend/data/processed/daily:/app/data/processed/daily
+    restart: unless-stopped
+
+  watchdog:
+    build: ./backend
+    command: ["/app/.venv/bin/python", "-m", "sepwatch.storage.watchdog"]
+    environment:
+      SEPWATCH_NTFY_URL: ${SEPWATCH_NTFY_URL:?Missing ntfy topic URL}
+      SEPWATCH_NTFY_TOKEN: ${SEPWATCH_NTFY_TOKEN:-}
+    volumes:
+      - status:/status
+    restart: unless-stopped
+
+volumes:
+  status:

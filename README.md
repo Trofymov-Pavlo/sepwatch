@@ -59,7 +59,7 @@ OpenSky / replay ─► nettoyage ─► Kalman 3D (LV95) ─► prédiction (CV
 - **Ingestion** : client OpenSky OAuth2 avec un budget de crédits quotidien et un polling adaptatif (plus fréquent en heures de pointe). Gestion des erreurs 429/5xx avec backoff.
 - **Tracking** : filtre de Kalman 3D à vitesse constante dans le plan suisse **LV95** (EPSG:2056), avec correction de la convergence des méridiens sur les caps.
 - **Prédiction** : extrapolation linéaire, virage constant, ou LightGBM. Le modèle prédit le résidu de l'extrapolation linéaire dans le repère de l'avion (le long de la route et en travers).
-- **Incertitude** : des modèles quantiles (p10/p90), calibrés par une correction conforme (couverture mesurée : 79–80 % pour 80 % visés), donnent un couloir d'incertitude affiché sur l'écran.
+- **Incertitude** : des modèles quantiles (p10/p90), calibrés par une correction conforme (couverture horizontale de 79–80 % pour 80 % visés), donnent un couloir d'incertitude affiché sur l'écran.
 - **Probabilité de conflit** : Monte-Carlo sur les trajectoires incertaines (200 tirages par paire, tirages communs pour un rejeu déterministe), avec alerte au-dessus d'un seuil.
 - **Détection** : pré-filtre KD-tree, puis calcul **exact** de la perte de séparation entre deux échantillons (inégalité quadratique à l'horizontale, linéaire à la verticale). Aucun conflit n'est manqué entre deux pas de temps.
 - **Alertes** : confirmation sur 2 cycles et résolution sur 3, pour éviter le clignotement. Passage de MTCD à STCA dans la même alerte, acquittement, et vérité terrain calculée après coup (vraie ou fausse alerte).
@@ -95,19 +95,71 @@ Le GIF ci-dessus se régénère avec `uv run scripts/record_demo.py` (demande Go
    ```
 3. En direct : `uv run sepwatch serve --mode live`.
 
+### Enregistrement continu sur VPS
+
+Dans `backend/.env`, renseigne les deux identifiants OpenSky et `SEPWATCH_NTFY_URL` (URL HTTPS complète du sujet ntfy auquel tu es abonné). Pour un sujet protégé, ajoute un jeton de publication dans `SEPWATCH_NTFY_TOKEN`. Depuis la racine du dépôt, lance la collecte indépendamment de la démo.
+
+```bash
+docker compose -p sepwatch-record --env-file backend/.env -f compose.record.yml up -d --build
+docker compose -p sepwatch-record --env-file backend/.env -f compose.record.yml logs -f
+```
+
+Les fichiers Parquet restent dans `backend/data/raw` sur l’hôte. Surveille l’espace disque, aucune purge automatique n’est prévue. Chaque minute, le service `watchdog` vérifie la date du dernier lot contenant au moins une position valide. Après une heure sans données, y compris au premier démarrage, il envoie une alerte par interruption et réessaie en cas d’échec. Il fonctionne si l’enregistreur s’arrête, mais une panne du VPS lui-même nécessite une surveillance externe.
+
+Le service `daily` regroupe les fichiers horaires de chaque journée UTC terminée dans `backend/data/processed/daily/date=AAAA-MM-JJ/traffic.parquet`. Au démarrage, puis toutes les heures, il rattrape les journées manquantes et remplace les exports dont une source a été modifiée. Les données brutes sont conservées.
+
+### Archive TimescaleDB facultative
+
+Le serveur peut archiver les observations brutes, les pistes confirmées, les alertes et leurs événements. À la racine, ajoute à `.env` deux valeurs hexadécimales distinctes pour `DB_PASSWORD` et `DB_WRITER_PASSWORD` (génère chacune avec `openssl rand -hex 24`). Conserve-les après l’initialisation du volume. La base ne publie aucun port. Le backend utilise le rôle limité `sepwatch_writer`.
+
+```bash
+make migrate
+docker compose -f docker-compose.yml -f compose.db.yml up -d --build
+make db-test
+```
+
+Le dernier appel utilise le projet isolé `sepwatch-db-test`. Il applique deux fois les migrations, vérifie les politiques et chronomètre la validation de 10 000 observations avec pistes et alertes. L’objectif est de 5 000 observations/s. La compression après 7 jours et la rétention de 90 jours suivent les horodatages des observations et des événements. Un replay ancien peut donc être purgé rapidement. Ces politiques ne couvrent ni les tables de synthèse ni les fichiers Parquet.
+
+Le serveur soumet ses cycles à une file de 32 éléments. Si elle est pleine, le nouveau cycle est perdu. Une transaction en échec est abandonnée, puis le cycle suivant réessaie la connexion. Les compteurs `database` de `/api/stats` indiquent les cycles en file, écrits, échoués et rejetés. Chaque retour en arrière du replay crée un nouvel identifiant de session.
+
+### Démo HTTPS en lecture seule
+
+Sur un serveur avec Docker Compose, pointe le DNS vers le serveur et ouvre les ports TCP 80 et 443. Remplace le domaine d’exemple par ton domaine.
+
+```bash
+SITE_ADDRESS=demo.example.org docker compose -p sepwatch-demo -f compose.demo.yml up -d --build
+```
+
+Caddy gère le certificat et refuse les requêtes d’écriture. Le replay synthétique de deux heures tourne en boucle à vitesse ×10. Le public peut explorer les pistes et les statistiques. Aucun identifiant OpenSky n’est transmis aux conteneurs de démo.
+
+### Essayer le modèle compact
+
+Depuis la racine, `SEPWATCH_MODEL_DIR=/app/models/compact docker compose up --build` lance le radar avec les poids compacts. Sans Docker, depuis `backend/`, utilise `SEPWATCH_MODEL_DIR=../models/compact uv run --extra ml sepwatch serve`. Le profil par défaut conserve les poids de la démo. Le profil compact atteint 3 895 m d’erreur horizontale moyenne à cinq minutes contre 4 972 m à vitesse constante sur les deux journées synthétiques de test. [Évaluation complète](docs/compact/EVALUATION.md) · [Méthode et latence](models/compact/model_card.md).
+
+### Préparer un échantillon de replay
+
+Depuis `backend/`, lance `uv run sepwatch sample data/raw`. La commande choisit une fenêtre de deux heures avec un maximum de positions en vol, sans interruption supérieure à deux minutes. Elle retire les indicatifs et codes transpondeur, puis remplace chaque adresse OACI par un pseudonyme propre à l’export. Le fichier `data/processed/sample/traffic.parquet` reste local. Les trajectoires peuvent permettre une réidentification. La commande refuse d’écraser un export ou de produire un fichier de 20 Mo ou plus. Pour le rejouer, utilise `uv run --extra ml sepwatch serve --replay data/processed/sample`.
+
+### Reproduire le GRU sur CPU
+
+Après avoir construit le dataset synthétique des neuf jours, depuis `backend/`, lance `uv run --extra ml --with torch==2.15.0 python train_gru.py`. Le script utilise le découpage de `models/gbm/meta.json` et vérifie les effectifs et les erreurs CV de `docs/evaluation.json`. Il exporte `data/processed/gru.pt`, `gru.npz` et `gru.json`. Le modèle reçoit cinq vecteurs de 20 variables par piste, du plus ancien au plus récent, et renvoie dix triplets de corrections en mètres (longitudinale, latérale et verticale). Les variables et horizons figurent dans le JSON. [Comparaison](docs/EVALUATION.md#gru-et-lightgbm-sur-les-mêmes-pistes).
+
 ## Pipeline ML
 
 ```bash
 cd backend
-uv run sepwatch simulate --out data/processed/sim/day1 --seed 1   # ou des journées OpenSky
-uv run sepwatch ml build-dataset data/processed/sim/day*
-uv run sepwatch ml train --train-days day1,...,day6 --val-days day7
-uv run sepwatch ml train-quantiles --train-days day1,...,day6 --val-days day7
-uv run sepwatch ml evaluate data/processed/sim/day8 data/processed/sim/day9
-# conflits injectés en décalant des vols enregistrés (à utiliser sur les données réelles)
-uv run sepwatch ml inject data/raw/date=2026-12-20 data/raw/date=2026-12-21
-uv run sepwatch ml evaluate data/processed/injected/date=2026-12-20 data/processed/injected/date=2026-12-21
+for i in 1 2 3 4 5 6 7 8 9; do
+  uv run sepwatch simulate --out "data/processed/sim/day$i" --seed "$i" --hours 2 --conflicts 24
+done
+uv run sepwatch ml build-dataset data/processed/sim/day[1-9]
+uv run --extra ml sepwatch ml train-compact --train-days day1,day2,day3,day4,day5,day6 --val-days day7
+uv run --extra ml sepwatch ml evaluate data/processed/sim/day8 data/processed/sim/day9 \
+  --model data/processed/compact-model/gbm --gru ../models/gru.npz \
+  --out data/processed/compact-report/evaluation.json
+uv run --extra ml sepwatch ml benchmark-compact --model data/processed/compact-model
 ```
+
+Pour reproduire les résultats de référence, utilise `--model ../models/gbm`. Les commandes `ml train` et `ml train-quantiles` réentraînent ce profil avec le même découpage. Pour injecter des rencontres dans des enregistrements réels, utilise `ml inject`, puis reconstruis le dataset à partir des journées modifiées avant l’évaluation.
 
 `sepwatch bench` mesure la durée du cycle de 150 à 1500 avions. `docker compose --profile monitoring up` ajoute Prometheus et un tableau de bord Grafana (http://localhost:3000).
 

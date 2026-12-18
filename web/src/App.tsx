@@ -1,24 +1,28 @@
 import { useEffect, useState } from 'react'
 import { FlyToInterpolator, type MapViewState } from '@deck.gl/core'
-import { INITIAL_VIEW, RadarMap } from './RadarMap'
+import { RadarMap } from './RadarMap'
 import { AlertPanel, FilterPanel, ReplayBar, TopBar, TrackPanel } from './Panels'
-import { api } from './api'
+import { api, publicReplay, type Reference } from './api'
 import { StatsPage } from './Stats'
 import type { Alert, Filters, Zone } from './types'
 import { useComparison } from './useComparison'
 import { useTraffic } from './useTraffic'
+
+const INITIAL_VIEW: MapViewState = { longitude: 8.2, latitude: 46.8, zoom: 7.3 }
 
 export default function App() {
   const { snap, conn, timing } = useTraffic()
   const [filters, setFilters] = useState<Filters>({ flMin: 0, flMax: 450, search: '', leaderMin: 2, uncertainty: 'focus' })
   const [selectedTrack, setSelectedTrack] = useState<string | null>(null)
   const [selectedAlert, setSelectedAlert] = useState<number | null>(null)
+  const [reference, setReference] = useState<Reference | null>(null)
   const [zones, setZones] = useState<Zone[]>([])
   const [compareWith, setCompareWith] = useState<string | null>(null)
   const [viewState, setViewState] = useState<MapViewState>(INITIAL_VIEW)
   const [showStats, setShowStats] = useState(false)
 
   useEffect(() => {
+    api.reference().then(setReference).catch(() => setReference(null))
     api.zones().then((r) => setZones(r.zones)).catch(() => setZones([]))
   }, [])
 
@@ -52,6 +56,7 @@ export default function App() {
             selectedTrack={selectedTrack}
             selectedAlert={selectedAlert}
             comparison={comparison}
+            reference={reference}
             zones={zones}
             viewState={viewState}
             onViewState={setViewState}
@@ -75,7 +80,7 @@ export default function App() {
           <FilterPanel filters={filters} onChange={setFilters} />
         </aside>
       </main>
-      {snap?.mode === 'replay' && <ReplayBar simT={snap.t} />}
+      {!publicReplay && snap?.mode === 'replay' && <ReplayBar simT={snap.t} />}
     </div>
   )
 }

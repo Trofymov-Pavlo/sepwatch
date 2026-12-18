@@ -47,3 +47,23 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: docker compose build
+      - name: Validate standalone recording and demo configurations
+        env:
+          SITE_ADDRESS: demo.example.org
+          SEPWATCH_OPENSKY_CLIENT_ID: ci-placeholder
+          SEPWATCH_OPENSKY_CLIENT_SECRET: ci-placeholder
+          SEPWATCH_NTFY_URL: https://example.org/ci
+        run: |
+          docker compose -f compose.record.yml config --quiet
+          docker compose -f compose.demo.yml config --quiet
+          docker run --rm -e SITE_ADDRESS -v "$PWD/deploy/Caddyfile.demo:/etc/caddy/Caddyfile:ro" caddy:2-alpine caddy validate --config /etc/caddy/Caddyfile
+
+  timescale:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply migrations twice and measure committed rows per second
+        run: |
+          export DB_PASSWORD="$(openssl rand -hex 24)"
+          export DB_WRITER_PASSWORD="$(openssl rand -hex 24)"
+          make db-test

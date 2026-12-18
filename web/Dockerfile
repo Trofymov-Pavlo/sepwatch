@@ -3,6 +3,7 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
 COPY . .
+ARG VITE_PUBLIC_REPLAY=false
 RUN npm run build
 
 FROM caddy:2-alpine

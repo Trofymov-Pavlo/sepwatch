@@ -22,6 +22,7 @@ from pathlib import Path
 import numpy as np
 
 from sepwatch.geo.projection import lv95_to_wgs84, meridian_convergence_deg, wgs84_to_lv95
+from sepwatch.geo.reference import APT_XY
 from sepwatch.geo.units import M_PER_FT, M_PER_NM
 from sepwatch.models import Batch, StateVector
 from sepwatch.storage.parquet import write_batches
@@ -30,10 +31,6 @@ from sepwatch.storage.parquet import write_batches
 XMIN, XMAX = 2_470_000.0, 2_850_000.0
 YMIN, YMAX = 1_060_000.0, 1_310_000.0
 
-AIRPORTS = {  # lat, lon, elevation m
-    "LSZH": (47.4647, 8.5492, 432.0),
-    "LSGG": (46.2381, 6.1090, 411.0),
-}
 FIXES = {  # navigation points used by the route network (approximate)
     "TRA": (47.6908, 8.4372),
     "HOC": (47.4703, 7.6656),
@@ -59,7 +56,6 @@ def _xy(lat: float, lon: float) -> tuple[float, float]:
 
 
 FIX_XY = {k: _xy(*v) for k, v in FIXES.items()}
-APT_XY = {k: (*_xy(v[0], v[1]), v[2]) for k, v in AIRPORTS.items()}
 
 
 def _on_the_way(

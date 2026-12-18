@@ -52,6 +52,7 @@ class Track:
     callsign: str | None
     kf: KalmanCV
     t: float  # time of the filter state (last update)
+    first_seen: float = field(init=False)
     n_updates: int = 1
     status: TrackStatus = TrackStatus.TENTATIVE
     phase: FlightPhase = FlightPhase.LEVEL_LOW
@@ -59,6 +60,9 @@ class Track:
     # history of filtered states: (t, x, y, z, vx, vy, vz)
     history: deque[tuple[float, ...]] = field(default_factory=deque)
     _raw_phases: deque[FlightPhase] = field(default_factory=lambda: deque(maxlen=3))
+
+    def __post_init__(self) -> None:
+        self.first_seen = self.t
 
     # ------------------------------------------------------------------ derived values
     def state_at(self, t: float) -> Vec:
@@ -82,15 +86,33 @@ class Track:
 
     def turn_rate_deg_s(self) -> float:
         """Slope of the unwrapped heading over the last TURN_WINDOW_S seconds."""
-        pts = [h for h in self.history if h[0] >= self.t - TURN_WINDOW_S]
-        if len(pts) < 3:
+        # Walk backwards over just the recent reports. Relative times avoid cancellation
+        # at Unix timestamps. Closed-form least squares avoids an SVD per aircraft.
+        n = 0
+        sum_t = sum_h = sum_tt = sum_th = 0.0
+        previous = angle = newest = 0.0
+        for t, _, _, _, vx, vy, _ in reversed(self.history):
+            if t < self.t - TURN_WINDOW_S:
+                break
+            heading = grid_heading_deg(vx, vy)
+            if n == 0:
+                newest = t
+            else:
+                delta = heading - previous
+                if abs(delta) > 180.0:
+                    delta -= math.copysign(360.0, delta)
+                angle += delta
+            previous = heading
+            dt = t - newest
+            n += 1
+            sum_t += dt
+            sum_h += angle
+            sum_tt += dt * dt
+            sum_th += dt * angle
+        if n < 3 or -dt < 5.0:
             return 0.0
-        ts = np.array([p[0] for p in pts])
-        if ts[-1] - ts[0] < 5.0:
-            return 0.0
-        hdg = np.unwrap(np.radians([grid_heading_deg(p[4], p[5]) for p in pts]))
-        slope = float(np.degrees(np.polyfit(ts - ts[0], hdg, 1)[0]))
-        return float(np.clip(slope, -MAX_TURN_RATE_DEG_S, MAX_TURN_RATE_DEG_S))
+        slope = (n * sum_th - sum_t * sum_h) / (n * sum_tt - sum_t * sum_t)
+        return min(MAX_TURN_RATE_DEG_S, max(-MAX_TURN_RATE_DEG_S, slope))
 
     def trail(self, since_s: float) -> list[tuple[float, float, float]]:
         """(t, x, y) of the recent history, for display."""

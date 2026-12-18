@@ -13,3 +13,9 @@ TimescaleDB dès le départ, comme prévu dans le plan.
 
 ## Conséquences
 Moins de pièces mobiles pour la démo. TimescaleDB (SW-061) viendra quand une requête ou une rétention l'exigera.
+
+## Complément du 18 décembre 2026
+
+Le besoin de conserver le cycle de vie des alertes après un redémarrage motive une archive SQL optionnelle (SW-061 et SW-062). Le fichier `compose.db.yml` active cette archive pour le serveur. La collecte Parquet et son export quotidien restent autonomes. La démo publique ne dépend pas de PostgreSQL.
+
+Le service d’écriture abandonne les cycles qu’il ne peut pas conserver et expose les pertes dans `/api/stats`. La base constitue donc un historique de travail, sans garantie d’exhaustivité. Le replay et les exports ML continuent à lire les fichiers Parquet.

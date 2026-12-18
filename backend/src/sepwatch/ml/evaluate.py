@@ -16,9 +16,11 @@ from scipy.spatial import cKDTree
 from sepwatch.config import Settings
 from sepwatch.geo.units import M_PER_NM, ft_to_m
 from sepwatch.ingest.replay import ReplaySource
-from sepwatch.ml.gbm import GBMPredictor, QuantileModel, coverage, predict_residuals
+from sepwatch.ml.gbm import GBMPredictor, coverage, predict_residuals
+from sepwatch.ml.gru import GRUReplay
 from sepwatch.models import AlertStatus
 from sepwatch.pipeline import Pipeline
+from sepwatch.prediction.base import Predictor
 
 log = logging.getLogger(__name__)
 
@@ -134,14 +136,23 @@ class ConflictMetrics:
 
 
 def replay_conflicts(
-    path: Path, predictor: str, model_dir: Path, threshold: float | None = None
+    path: Path,
+    predictor: str,
+    model_dir: Path,
+    threshold: float | None = None,
+    *,
+    model: Predictor | None = None,
 ) -> ConflictMetrics:
     """Replay a day; ground truth = losses of separation between tracked positions."""
     settings = Settings(
-        predictor=predictor, model_dir=model_dir, conflict_probability_threshold=threshold
+        predictor="cv" if model is not None else predictor,
+        model_dir=model_dir,
+        conflict_probability_threshold=threshold,
     )
     src = ReplaySource.from_path(path, speed=0)
     p = Pipeline(settings, src)
+    if model is not None:
+        p.predictor = model
     s_h = settings.sep_horizontal_nm * M_PER_NM
     s_v = float(ft_to_m(settings.sep_vertical_ft - p.detector.params.vertical_tolerance_ft))
     los_t: dict[tuple[str, str], float] = {}  # first time of actual loss of separation
@@ -281,22 +292,33 @@ def evaluate(
     model_dir: Path,
     out: Path,
     thresholds: tuple[float, ...] = (0.3, 0.5, 0.7, 0.9),
+    gru_path: Path | None = None,
 ) -> dict[str, Any]:
     df = pl.read_parquet(dataset).filter(pl.col("day").is_in([d.name for d in test_days]))
     errors = trajectory_errors(df, model_dir)
     summary = summarize_errors(errors)
     manoeuvre = summarize_errors(errors.filter(pl.col("manoeuvre")))
-    q = QuantileModel.load(model_dir)
+    model = GBMPredictor.load(model_dir)
+    q = model.quantiles
     runs: list[tuple[str, str, float | None]] = [
         ("cv", "cv", None),
         ("ctrv", "ctrv", None),
         ("gbm", "gbm", None),
     ]
+    if gru_path is not None:
+        runs.append(("gru", "gru", None))
     if q is not None:
         runs += [(f"gbm p>={th:g}", "gbm", th) for th in thresholds]
     agg: dict[str, ConflictMetrics] = {}
     for label, predictor, th in runs:
-        ms = [replay_conflicts(d, predictor, model_dir.parent, th) for d in test_days]
+        # Reuse the exact --model directory. The live registry otherwise resolves
+        # parent/gbm and may silently fall back to CTRV for a custom directory.
+        ms = []
+        for d in test_days:
+            chosen: Predictor | None = model if predictor == "gbm" else None
+            if predictor == "gru" and gru_path is not None:
+                chosen = GRUReplay(gru_path)
+            ms.append(replay_conflicts(d, predictor, model_dir.parent, th, model=chosen))
         agg[label] = _aggregate(label, ms)
         log.info("replayed", extra={"run": label, **agg[label].row()})
     result: dict[str, Any] = {
@@ -308,6 +330,8 @@ def evaluate(
     }
     if q is not None:
         result["coverage"] = coverage(q, df).to_dicts()
+        if q.vertical_scale is not None:
+            result["vertical_calibration"] = "relative"
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(result, indent=2))
     load_file = out.parent / "loadtest.json"
@@ -329,6 +353,8 @@ CAUSES_EN = {
 
 
 def _pct(new: float, old: float, lang: str = "fr") -> str:
+    if old == 0:
+        return "n/a"
     v = (new - old) / old * 100
     return f"{v:+.0f}%" if lang == "en" else f"{v:+.0f} %"
 
@@ -339,8 +365,17 @@ def write_reports(docs: Path, result: dict[str, Any], load: list[dict[str, Any]]
     show_cv = result["test_days"] == ["day8", "day9"] and all(
         (docs / "cv" / name).is_file() for name in ("phases.png", "errors.png", "examples.png")
     )
-    (docs / "EVALUATION.md").write_text(render_markdown(result, load, show_cv=show_cv))
-    (docs / "EVALUATION.en.md").write_text(render_markdown(result, load, lang="en"))
+    gru_file = docs / "gru.json"
+    gru = json.loads(gru_file.read_text()) if gru_file.is_file() else None
+    if gru and (
+        gru["test"] != result["test_days"]
+        or [(r["h"], r["n"], r["gbm_m"]) for r in gru["metrics"]]
+        != [(r["h"], r["n"], r["gbm_mean"]) for r in result["trajectory"]]
+    ):
+        gru = None
+    for lang, name in (("fr", "EVALUATION.md"), ("en", "EVALUATION.en.md")):
+        report = render_markdown(result, load, lang=lang, show_cv=show_cv and lang == "fr", gru=gru)
+        (docs / name).write_text(report)
 
 
 def render_markdown(
@@ -349,6 +384,7 @@ def render_markdown(
     lang: str = "fr",
     *,
     show_cv: bool = False,
+    gru: dict[str, Any] | None = None,
 ) -> str:
     """docs/EVALUATION.md (lang="fr") and docs/EVALUATION.en.md, from evaluation.json (SW-097)."""
 
@@ -474,6 +510,50 @@ def render_markdown(
             f"| {r['h']:.0f} s | {r['cv_mean']:.0f} | {r['ctrv_mean']:.0f} | {r['gbm_mean']:.0f} | "
             f"{pct(r['gbm_mean'], r['cv_mean'])} | {r['cv_p95']:.0f} | {r['gbm_p95']:.0f} |"
         )
+    if gru:
+        lines += [
+            "",
+            L(
+                "### GRU et LightGBM sur les mêmes pistes",
+                "### GRU and LightGBM on the same tracks",
+            ),
+            "",
+            L(
+                "Le GRU utilise cinq observations espacées de 30 s. Pour les pistes récentes, "
+                "la première observation est répétée à gauche. Le modèle apprend sur les jours "
+                "1 à 6 et la validation du jour 7 sélectionne les poids. Le tableau compare "
+                "les erreurs horizontales moyennes sur les jours synthétiques 8 et 9.",
+                "The GRU uses five observations 30 s apart. Short tracks are left-padded with "
+                "their first observation. Training uses days 1 to 6 and day 7 selects the "
+                "checkpoint. The table compares mean horizontal errors on synthetic days 8 and 9.",
+            ),
+            "",
+            "| Horizon | N | LightGBM (m) | GRU (m) | GRU vs GBM |",
+            "|---|---:|---:|---:|---:|",
+        ]
+        for row in gru["metrics"]:
+            delta = (row["gru_m"] / row["gbm_m"] - 1) * 100
+            lines.append(
+                f"| {row['h']} s | {row['n']} | {row['gbm_m']:.0f} | {row['gru_m']:.0f} | "
+                f"{delta:+.2f}% |"
+            )
+        lines += [
+            "",
+            L(
+                "Le tableau des conflits donne aussi le rappel et le préavis du GRU en replay.",
+                "The conflict table also reports GRU recall and lead time in replay.",
+            )
+            if "gru" in c
+            else L(
+                "Cette exécution compare le GRU sur les positions prévues uniquement.",
+                "This run compares the GRU on predicted positions only.",
+            ),
+            "",
+            f"[TorchScript · {gru['parameters']} "
+            + L("paramètres", "parameters")
+            + "](../backend/train_gru.py) · "
+            "[JSON](gru.json)",
+        ]
     if show_cv:
         lines += [
             "",
@@ -533,10 +613,10 @@ def render_markdown(
             "",
             L(
                 "Part des positions réelles comprises dans l'intervalle p10-p90 prévu "
-                "(objectif : 80 %). Quantiles LightGBM, élargis par une correction conforme "
+                "(objectif : 80 %). Quantiles LightGBM ajustés par une correction conforme "
                 "calculée sur le jour de validation.",
                 "Share of the actual positions that fall inside the predicted p10-p90 interval "
-                "(target: 80%). LightGBM quantiles, widened by a conformal correction computed "
+                "(target: 80%). LightGBM quantiles adjusted by a conformal correction computed "
                 "on the validation day.",
             ),
             "",
@@ -550,17 +630,26 @@ def render_markdown(
             lines.append(
                 f"| {r['h']:.0f} s | {r['cov_ra']:.0%} | {r['cov_rc']:.0%} | {r['cov_rz']:.0%} |"
             )
-        lines += [
-            "",
-            L(
-                "La couverture verticale dépasse 80 % parce que les trois quarts des résidus "
-                "verticaux sont exactement nuls (avion en palier) : l'intervalle les contient "
-                "tous.",
-                "Vertical coverage is above 80% because three quarters of the vertical "
-                "residuals are exactly zero (aircraft in level flight): the interval contains "
-                "all of them.",
-            ),
-        ]
+        if result.get("vertical_calibration") == "relative":
+            lines += [
+                "",
+                L(
+                    "La calibration verticale ajuste la demi-largeur par un facteur propre à "
+                    "chaque horizon. La demi-largeur avant correction vaut au moins un mètre.",
+                    "Vertical calibration scales the half-width at each horizon. The unscaled "
+                    "half-width has a one-metre floor.",
+                ),
+            ]
+        elif all(r["cov_rz"] > 0.85 for r in result["coverage"]):
+            lines += [
+                "",
+                L(
+                    "La couverture verticale dépasse 85 % à tous les horizons. Les nombreux "
+                    "résidus nuls en palier limitent la précision de la correction additive.",
+                    "Vertical coverage exceeds 85% at every horizon. Many zero residuals in "
+                    "level flight limit the precision of the additive correction.",
+                ),
+            ]
     lines += render_errors(result.get("errors", []), lang)
     lines += render_load(load or [], lang)
     lines += [

@@ -72,6 +72,7 @@ class Settings(BaseSettings):
     model_dir: Path = Path("../models")
 
     # Storage
+    database_url: SecretStr | None = None
     raw_data_dir: Path = Path("data/raw")
 
     # API
