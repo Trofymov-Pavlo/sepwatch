@@ -22,6 +22,7 @@ from sepwatch.geo.units import M_PER_NM, m_to_ft
 from sepwatch.geo.zones import ZoneMap
 from sepwatch.ingest.base import TrafficSource
 from sepwatch.ingest.cleaning import Cleaner
+from sepwatch.ingest.replay import ReplaySource
 from sepwatch.models import AlertStatus, Batch
 from sepwatch.prediction.base import Predictor
 from sepwatch.prediction.registry import make_predictor
@@ -238,6 +239,17 @@ class Pipeline:
                 log.info("source exhausted")
                 return
             try:
+                if isinstance(self.source, ReplaySource) and self.source.seek_history is not None:
+                    self.reset()
+                    history = self.source.seek_history
+                    confirm = self.settings.alert_confirm_cycles - 1
+                    for i, previous in enumerate(history):
+                        clean = self.cleaner.filter(previous.states, previous.t)
+                        tracks = self.tracker.update(Batch(previous.t, clean))
+                        # Prime confirmation without publishing or archiving past frames.
+                        if i >= len(history) - confirm:
+                            traj = self.predictor.predict(tracks, previous.t, self.times)
+                            self.alerts.update(self.detector.detect(traj), previous.t)
                 snap = self.step(batch)
             except Exception:
                 log.exception("cycle failed")

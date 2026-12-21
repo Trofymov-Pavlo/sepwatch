@@ -4,11 +4,28 @@
 
 *[Version française](README.md)*
 
-**Real-time air traffic conflict detection over Switzerland, with machine-learning trajectory prediction.**
+**SepWatch predicts losses of aircraft separation over Switzerland.** It tracks ADS-B reports, forecasts trajectories up to ten minutes ahead and flags pairs expected to come within both 5 nautical miles horizontally and 1,000 feet vertically.
 
-SepWatch tracks aircraft from ADS-B data (OpenSky Network) and predicts their trajectories. It raises an alert when two aircraft are going to lose the separation minima (5 NM and 1000 ft): from 0 to 2 minutes ahead (STCA) and from 2 to 10 minutes ahead (MTCD). A LightGBM model corrects the linear extrapolation and cuts false alerts.
+On four hours of held-out synthetic traffic, LightGBM reduces mean horizontal error at two minutes from **911 to 623 m**. At a probability threshold of 0.5, false alerts fall from **67.2 to 20 per hour** at the same recall. Median warning time decreases by 110 seconds.
 
-> Personal learning project. **Not for operational use.**
+> Experimental project using synthetic traffic. Never use for operational decisions.
+
+## Try SepWatch
+
+```bash
+git clone https://github.com/Trofymov-Pavlo/sepwatch.git
+cd sepwatch
+```
+
+**No installation required.** After cloning, open [docs/demo.html](docs/demo.html) in a browser. Press **Lecture** for a 19-second offline replay of a precomputed LightGBM encounter. The three buttons jump to first detection, short-term alert and closest observed approach. The interface is in French.
+
+**For the full radar**, run `docker compose up --build` and open [localhost:8080](http://localhost:8080). The models and two hours of synthetic traffic are included. No OpenSky account is needed. The basemap requires Internet access.
+
+1. Click an alert to focus on the predicted closest approach.
+2. Select an aircraft and compare LightGBM against constant velocity.
+3. Pause and move the timeline to inspect another encounter.
+
+Run `docker compose down` from the repository root to stop. [Local development](#local-development) · [Evaluation](docs/EVALUATION.en.md) · [Architecture](docs/ARCHITECTURE.md)
 
 ![SepWatch demo: an alert appears, turns into STCA, then LightGBM is compared with constant velocity](docs/demo.gif)
 
@@ -49,23 +66,28 @@ OpenSky / replay ─► cleaning ─► 3D Kalman (LV95) ─► prediction (CV /
 
 Full architecture: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) (in French). Backlog: [docs/BACKLOG.md](docs/BACKLOG.md) (in French).
 
-## Run the demo
+## Local development
 
-**With Docker** (replay mode, no account needed):
-
-```bash
-docker compose up --build
-# then http://localhost:8080
-```
-
-**In development**:
+Use Python 3.12, uv and Node.js 22. Open two terminals at the repository root.
 
 ```bash
-cd backend && uv sync --extra ml && uv run sepwatch serve --replay data/sample
-cd web && npm install && npm run dev        # http://localhost:5173
+# Terminal 1
+cd backend
+uv run --frozen --extra ml sepwatch serve --mode replay --replay data/sample
 ```
 
-The GIF above is regenerated with `uv run scripts/record_demo.py` (needs Google Chrome and `npm install` in `web/`).
+```bash
+# Terminal 2
+cd web
+npm ci
+npm run dev  # http://localhost:5173
+```
+
+To reproduce the GIF threshold with Docker, run `SEPWATCH_CONFLICT_PROBABILITY_THRESHOLD=0.5 docker compose up --build` from the root. The default detector uses nominal trajectories.
+
+Regenerate the offline demo from the root with `uv run --project backend --frozen --extra ml python scripts/export_encounter.py`.
+
+The GIF above is regenerated with `uv run scripts/record_demo.py` (needs Google Chrome and `npm ci` in `web/`).
 
 ## Real data (OpenSky)
 
@@ -74,7 +96,7 @@ The GIF above is regenerated with `uv run scripts/record_demo.py` (needs Google 
    ```bash
    cd backend && uv run sepwatch record        # data/raw/date=.../hour=.../*.parquet
    ```
-3. Live: `uv run sepwatch serve --mode live`.
+3. Live: `uv run --extra ml sepwatch serve --mode live`.
 
 ### Continuous recording on a VPS
 

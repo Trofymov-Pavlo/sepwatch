@@ -243,18 +243,30 @@ export function FilterPanel({ filters, onChange }: { filters: Filters; onChange:
 // ------------------------------------------------------------------ replay
 const SPEEDS = [1, 5, 10, 30, 60]
 
-export function ReplayBar({ simT }: { simT: number | undefined }) {
+export function ReplayBar({ simT, onPause }: { simT: number, onPause: (paused: boolean) => void }) {
   const [info, setInfo] = useState<ReplayInfo | null>(null)
   const [drag, setDrag] = useState<number | null>(null)
   useEffect(() => {
     api.replay().then(setInfo).catch(() => setInfo(null))
   }, [])
+  useEffect(() => onPause(info?.paused ?? false), [info?.paused, onPause])
+  const [failed, setFailed] = useState(false)
   if (!info) return null
-  const cur = drag ?? simT ?? info.current
-  const act = async (a: 'play' | 'pause' | 'speed' | 'seek', v?: number) => setInfo(await api.replayControl(a, v))
+  const cur = drag ?? simT
+  const act = async (a: 'play' | 'pause' | 'speed' | 'seek', v?: number) => {
+    try {
+      setInfo(await api.replayControl(a, v))
+      setFailed(false)
+    } catch {
+      setFailed(true)
+    }
+  }
+  const seek = () => {
+    if (drag !== null) void act('seek', drag).finally(() => setDrag(null))
+  }
   return (
     <footer className="replay">
-      <button className="play" onClick={() => void act(info.paused ? 'play' : 'pause')}>
+      <button className="play" aria-label={info.paused ? 'Reprendre' : 'Pause'} onClick={() => void act(info.paused ? 'play' : 'pause')}>
         {info.paused ? '▶' : '❚❚'}
       </button>
       <div className="speeds">
@@ -272,11 +284,13 @@ export function ReplayBar({ simT }: { simT: number | undefined }) {
         step={10}
         value={cur}
         onChange={(e) => setDrag(Number(e.target.value))}
-        onPointerUp={() => {
-          if (drag !== null) void act('seek', drag).then(() => setDrag(null))
-        }}
+        aria-label="Position dans le rejeu"
+        aria-valuetext={fmtTime(cur)}
+        onPointerUp={seek}
+        onPointerCancel={() => setDrag(null)}
+        onKeyUp={seek}
       />
-      <span className="muted">{info.name}</span>
+      {failed ? <span role="alert">Commande échouée</span> : <span className="muted">{info.name}</span>}
     </footer>
   )
 }

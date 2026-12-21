@@ -2,7 +2,7 @@
 
 > Référence d'architecture : [ARCHITECTURE.md](ARCHITECTURE.md)
 
-## État d'avancement (18/12/2026)
+## État d'avancement (21/12/2026)
 
 | État | Stories |
 |------|---------|
@@ -20,8 +20,8 @@ SW-096 (`sepwatch ml inject`) est validé sur du trafic synthétique : 500 confl
 
 - **ID** : `SW-xxx`. Les stories sont regroupées par **epic** (`E0` à `E11`).
 - **Priorité** :
-  - **P0** = MVP, indispensable pour la candidature ;
-  - **P1** = ce qui rend le projet fort ;
+  - **P0** = fonctionnalité indispensable au MVP ;
+  - **P1** = amélioration prioritaire ;
   - **P2** = bonus si le temps le permet.
 - **Taille** : **S** ≈ ½ jour · **M** ≈ 1 jour · **L** ≈ 2–3 jours.
 - **Dépendances** : stories à terminer avant.
@@ -35,21 +35,11 @@ SW-096 (`sepwatch ml inject`) est validé sur du trafic synthétique : 500 confl
 
 ---
 
-## Planning (4 semaines)
+## Validation de la démo locale
 
-| Jalon | Semaine | Contenu | Résultat montrable |
-|-------|---------|---------|--------------------|
-| **M0** | J1–J2 | E0 + enregistrement OpenSky lancé | Les données s'accumulent pendant qu'on code le reste |
-| **M1** | S1 | E1, E2, E3, E6 (live minimal), E7 (carte) | Trafic suisse en direct sur un écran radar |
-| **M2** | S2 | E4 (baselines), E5, E8, suite E7 | Alertes de conflit visibles, replay d'une journée |
-| **M3** | S3 | E9 (dataset, GBM, évaluation) | Chiffre « −X % de fausses alertes » |
-| **M4** | S4 | E9 (séquentiel, quantiles), E10, E11 | Démo en ligne, README avec GIF, rapport d'évaluation |
-
-**Charge estimée** : les P0 seuls font environ **43 jours** de travail en codant à la main, et 60 jours avec les P1.
-- Le planning sur 4 semaines suppose que Claude Code écrit l'essentiel du code et que tu **relis et comprends chaque story**, puisque tu devras l'expliquer en entretien.
-- Sans cette aide, compte plutôt 8 à 9 semaines pour le MVP.
-
-**Chemin critique** : SW-003 (enregistrement) → SW-090 (dataset) → SW-092 (GBM) → SW-097 (évaluation des conflits). L'enregistrement doit démarrer dès le jour 1.
+- [Extrait autonome](demo.html) généré par le pipeline sur la paire AUA4083 / EZS7390.
+- Le test de navigation en pause vérifie deux instants du rejeu fourni, les pistes, les quantiles et l’alerte de cette paire.
+- La CI démarre la composition Docker par défaut et vérifie le flux WebSocket via Caddy. Le test TimescaleDB reste séparé.
 
 ---
 
@@ -424,7 +414,7 @@ Rejoue les jours de test (réels et avec conflits injectés) avec CV, CTRV, GBM,
 
 ### SW-099 · Analyse des erreurs — P1 · M
 Les 20 pires fausses alertes et les 20 conflits manqués, avec visualisation et explication (manœuvre imprévisible, données manquantes, etc.).
-- **CA** : une section « Limites et pistes » dans `EVALUATION.md`, utile pour en parler en entretien.
+- **CA** : une section « Limites et pistes » dans `EVALUATION.md`.
 
 ---
 
@@ -447,7 +437,7 @@ L'enregistreur (SW-003) tourne sur le VPS en continu pour enrichir le dataset.
 
 ---
 
-## E11 — Présentation (ce qui sert à décrocher le stage)
+## E11 — Présentation
 
 ### SW-110 · README vitrine — P0 · M
 Pitch en 3 lignes, **GIF de démo** (trafic live + une alerte STCA), schéma d'architecture, **tableau des résultats ML**, lancement rapide (`docker compose up`), section limites et avertissement « usage non opérationnel ».
@@ -461,9 +451,8 @@ GIF de 15 à 20 s pour le README ; vidéo de 2 minutes commentée (optionnelle) 
 Les 6 décisions de ARCHITECTURE §8, rédigées au format ADR dans `docs/adr/`.
 - **CA** : chaque ADR donne le contexte, la décision, les alternatives et les conséquences.
 
-### SW-113 · Fiche d'entretien — P1 · S
-Une page (non publiée) avec : les 3 difficultés techniques rencontrées et leur solution, les chiffres clés, ce que je ferais avec plus de temps, et le lien avec les travaux de Skysoft-ATM (aide au contrôleur par l'IA, MTCD).
-- **CA** : relue avant l'envoi de la candidature.
+### SW-113 · Synthèse technique privée — P1 · S
+Support hors dépôt sur les choix techniques, les limites et les résultats de l’évaluation.
 
 ### SW-114 · Version anglaise — P2 · S
 README et `EVALUATION.md` en anglais (ou bilingues) pour une audience internationale.
@@ -471,14 +460,14 @@ README et `EVALUATION.md` en anglais (ou bilingues) pour une audience internatio
 
 ---
 
-## Extensions possibles (après le stage décroché)
+## Extensions possibles
 
 | ID | Idée | Intérêt |
 |----|------|---------|
 | SW-200 | **Couche drones / U-space** : vols de drones simulés, géobarrières autour des aéroports, détection d'intrusion | Axe drones et UTM de Skysoft-ATM |
 | SW-201 | Résolution de conflits : proposer une manœuvre (cap ou niveau) qui rétablit la séparation | Montre une compréhension du métier |
 | SW-202 | Prédiction de l'heure d'arrivée (ETA) à LSZH et LSGG | Autre cas d'usage ML classique en ATM |
-| SW-203 | Détection d'anomalies (squawk 7700, trajectoire inhabituelle, perte de signal) | Rapproche du projet NTN (détection d'anomalies) |
+| SW-203 | Détection d'anomalies (squawk 7700, trajectoire inhabituelle, perte de signal) | Complète les alertes de proximité par des événements propres à chaque piste |
 | SW-204 | Charge de travail par secteur : nombre d'avions et de conflits par secteur et par heure | Thème du projet A-CWP |
 
 ---

@@ -39,13 +39,13 @@ export function useTraffic(): { snap: Snapshot | null; conn: ConnState; timing: 
       ws.onmessage = (ev) => {
         const s = JSON.parse(ev.data as string) as Snapshot
         const wall = performance.now()
-        if (prev && s.t > prev.t && wall > prev.wall) {
+        if (prev && s.t > prev.t && s.t - prev.t <= 60 && wall > prev.wall) {
           const gap = s.t - prev.t
           const rate = gap / ((wall - prev.wall) / 1000)
           const smooth = timing.current.rate * 0.6 + Math.min(rate, 200) * 0.4
           timing.current = { wall, rate: smooth, gap }
         } else {
-          timing.current = { ...timing.current, wall }
+          timing.current = { ...timing.current, gap: 10, wall }
         }
         prev = { t: s.t, wall }
         setState({ snap: s, timing: timing.current })

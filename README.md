@@ -4,11 +4,28 @@
 
 *[English version](README.en.md)*
 
-**Détection de conflits aériens en temps réel au-dessus de la Suisse, avec prédiction de trajectoire par machine learning.**
+**SepWatch anticipe les pertes de séparation entre avions au-dessus de la Suisse.** Il suit les pistes ADS-B, prédit leur trajectoire sur dix minutes et signale les paires qui risquent de passer à moins de 5 milles nautiques horizontalement et de 1 000 pieds verticalement.
 
-SepWatch suit les avions à partir des données ADS-B (OpenSky Network) et prédit leurs trajectoires. Il alerte quand deux avions vont passer sous les minima de séparation (5 NM et 1000 ft), de 0 à 2 minutes à l'avance (STCA) et de 2 à 10 minutes (MTCD). Un modèle LightGBM corrige l'extrapolation linéaire et réduit les fausses alertes.
+Sur quatre heures de trafic synthétique de test, LightGBM ramène l’erreur horizontale moyenne à deux minutes de **911 à 623 m**. Avec un seuil de probabilité de 0,5, les fausses alertes passent de **67,2 à 20 par heure** à rappel égal. Le préavis médian diminue de 110 secondes.
 
-> Projet personnel à but d'apprentissage. **Aucun usage opérationnel.**
+> Démonstrateur expérimental sur trafic synthétique. Aucun usage opérationnel.
+
+## Essayer SepWatch
+
+```bash
+git clone https://github.com/Trofymov-Pavlo/sepwatch.git
+cd sepwatch
+```
+
+**Sans installation**, ouvre [docs/demo.html](docs/demo.html) dans un navigateur après le clonage. Clique sur **Lecture** pour suivre en 19 secondes un croisement précalculé par LightGBM. Les trois boutons permettent de revoir la détection, le passage en alerte courte et la distance minimale. Le fichier fonctionne hors ligne.
+
+**Pour le radar complet**, lance `docker compose up --build` puis ouvre [localhost:8080](http://localhost:8080). Les modèles et deux heures de trafic synthétique sont inclus. Aucun compte OpenSky n’est nécessaire. Le fond de carte utilise Internet.
+
+1. Clique sur une alerte pour centrer la carte sur le rapprochement prévu.
+2. Sélectionne un avion et compare la prévision LightGBM à celle à vitesse constante.
+3. Mets le rejeu en pause et déplace le curseur pour examiner une autre rencontre.
+
+Arrêt depuis la racine du dépôt avec `docker compose down`. [Développement local](#développement-local) · [Évaluation](docs/EVALUATION.md) · [Architecture](docs/ARCHITECTURE.md)
 
 ![Démo SepWatch : une alerte apparaît, passe en STCA, puis comparaison LightGBM / vitesse constante](docs/demo.gif)
 
@@ -68,23 +85,28 @@ OpenSky / replay ─► nettoyage ─► Kalman 3D (LV95) ─► prédiction (CV
 
 Architecture complète : [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Backlog : [docs/BACKLOG.md](docs/BACKLOG.md).
 
-## Lancer la démo
+## Développement local
 
-**Avec Docker** (mode replay, aucun compte nécessaire) :
-
-```bash
-docker compose up --build
-# puis http://localhost:8080
-```
-
-**En développement** :
+Avec Python 3.12, uv et Node.js 22, ouvre deux terminaux à la racine du dépôt.
 
 ```bash
-cd backend && uv sync --extra ml && uv run sepwatch serve --replay data/sample
-cd web && npm install && npm run dev        # http://localhost:5173
+# Terminal 1
+cd backend
+uv run --frozen --extra ml sepwatch serve --mode replay --replay data/sample
 ```
 
-Le GIF ci-dessus se régénère avec `uv run scripts/record_demo.py` (demande Google Chrome et `npm install` dans `web/`).
+```bash
+# Terminal 2
+cd web
+npm ci
+npm run dev  # http://localhost:5173
+```
+
+Pour reproduire le seuil du GIF avec Docker, lance `SEPWATCH_CONFLICT_PROBABILITY_THRESHOLD=0.5 docker compose up --build` depuis la racine. Par défaut, le détecteur utilise les trajectoires nominales.
+
+Pour régénérer la démo hors ligne depuis la racine, lance `uv run --project backend --frozen --extra ml python scripts/export_encounter.py`.
+
+Le GIF ci-dessus se régénère avec `uv run scripts/record_demo.py` (demande Google Chrome et `npm ci` dans `web/`).
 
 ## Données réelles (OpenSky)
 
@@ -93,7 +115,7 @@ Le GIF ci-dessus se régénère avec `uv run scripts/record_demo.py` (demande Go
    ```bash
    cd backend && uv run sepwatch record        # data/raw/date=.../hour=.../*.parquet
    ```
-3. En direct : `uv run sepwatch serve --mode live`.
+3. En direct : `uv run --extra ml sepwatch serve --mode live`.
 
 ### Enregistrement continu sur VPS
 

@@ -1,8 +1,6 @@
 # SepWatch — Architecture
 
-> Système de surveillance du trafic aérien et de détection de conflits (STCA / MTCD) en temps réel,
-> sur données ADS-B réelles (OpenSky Network), avec prédiction de trajectoire par machine learning.
-> Zone : espace aérien suisse.
+> Ce document présente les objectifs de conception. Le [guide de lancement](../README.md) décrit la version livrée. Elle rejoue deux heures de trafic synthétique avec LightGBM par défaut. La collecte OpenSky et l’archivage TimescaleDB sont optionnels. Les [résultats mesurés](EVALUATION.md) portent sur deux journées synthétiques de test.
 
 ---
 
@@ -14,7 +12,7 @@
 | O1 | Afficher le trafic réel au-dessus de la Suisse comme un écran radar | Pistes à jour toutes les ≤ 15 s, latence pipeline < 1 s |
 | O2 | Détecter les pertes de séparation futures (conflits) | Alerte quand la séparation prévue est < 5 NM **et** < 1000 ft dans l'horizon |
 | O3 | Prédire les trajectoires mieux qu'une extrapolation linéaire | Erreur horizontale à 5 min réduite d'au moins 20–30 % |
-| O4 | Réduire les fausses alertes grâce au ML | −X % de fausses alertes à rappel égal (le chiffre du CV) |
+| O4 | Réduire les fausses alertes grâce au ML | Comparer les fausses alertes par heure à rappel égal avec la vitesse constante |
 | O5 | Pouvoir faire une démo à tout moment | Mode « replay » d'une journée enregistrée, à vitesse ×1 à ×60 |
 
 ### Contraintes
@@ -267,7 +265,7 @@ On rejoue les journées de test avec chaque prédicteur et on compare les alerte
   - **taux de fausses alertes par heure** ;
   - **délai d'anticipation** (temps entre la première alerte et la perte de séparation) ;
   - courbe précision/rappel en faisant varier le seuil de probabilité.
-- **Résultat attendu pour le CV** : « à rappel égal, −X % de fausses alertes par rapport à l'extrapolation linéaire, avec un délai d'anticipation de Y s ».
+- **Résultat sur le test synthétique** — À rappel égal, le modèle GBM nominal produit 24 % de fausses alertes en moins que la vitesse constante, avec un préavis médian de 510 s. [Protocole et résultats](EVALUATION.md).
 
 ### 6.5 Mise en production du modèle
 - Artefacts versionnés dans `models/` avec un fichier `model_card.md` (données, métriques, limites).

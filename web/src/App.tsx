@@ -12,6 +12,7 @@ const INITIAL_VIEW: MapViewState = { longitude: 8.2, latitude: 46.8, zoom: 7.3 }
 
 export default function App() {
   const { snap, conn, timing } = useTraffic()
+  const [paused, setPaused] = useState(false)
   const [filters, setFilters] = useState<Filters>({ flMin: 0, flMax: 450, search: '', leaderMin: 2, uncertainty: 'focus' })
   const [selectedTrack, setSelectedTrack] = useState<string | null>(null)
   const [selectedAlert, setSelectedAlert] = useState<number | null>(null)
@@ -51,7 +52,7 @@ export default function App() {
         <div className="map">
           <RadarMap
             snap={snap}
-            timing={timing}
+            timing={paused ? { ...timing, rate: 0 } : timing}
             filters={filters}
             selectedTrack={selectedTrack}
             selectedAlert={selectedAlert}
@@ -62,7 +63,9 @@ export default function App() {
             onViewState={setViewState}
             onSelectTrack={setSelectedTrack}
           />
-          {conn !== 'open' && <div className="overlay">Backend injoignable, reconnexion…</div>}
+          {conn !== 'open' && <div className="overlay" role="status">
+            {conn === 'connecting' ? 'Connexion au radar…' : 'Connexion interrompue, reconnexion…'}
+          </div>}
           <div className="disclaimer">Projet personnel, aucun usage opérationnel</div>
         </div>
         <aside>
@@ -80,7 +83,7 @@ export default function App() {
           <FilterPanel filters={filters} onChange={setFilters} />
         </aside>
       </main>
-      {!publicReplay && snap?.mode === 'replay' && <ReplayBar simT={snap.t} />}
+      {!publicReplay && snap?.mode === 'replay' && <ReplayBar simT={snap.t} onPause={setPaused} />}
     </div>
   )
 }

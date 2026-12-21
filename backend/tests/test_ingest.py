@@ -1,3 +1,4 @@
+import asyncio
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -309,3 +310,34 @@ async def test_replay_speed_sleeps_scaled_gap() -> None:
     t0 = time.perf_counter()
     await src.next_batch()
     assert 0.08 < time.perf_counter() - t0 < 0.3
+
+
+async def test_controls_interrupt_pending_frame_and_seek_while_paused() -> None:
+    src = ReplaySource(_batches(5), speed=1)
+    assert (await src.next_batch()).t == src.current_t == 1000
+    pending = asyncio.create_task(src.next_batch())
+    await asyncio.sleep(0)
+    src.pause()
+    src.seek(1030)
+    assert (await asyncio.wait_for(pending, 1)).t == src.current_t == 1030
+    assert src.paused
+    assert [b.t for b in src.seek_history or []] == [1000, 1010, 1020]
+    pending = asyncio.create_task(src.next_batch())
+    await asyncio.sleep(0)
+    assert not pending.done()
+    src.play()
+    src.set_speed(0)
+    assert (await asyncio.wait_for(pending, 1)).t == 1040
+    assert src.seek_history is None
+
+
+async def test_pause_prevents_delivery_after_delay() -> None:
+    src = ReplaySource(_batches(3), speed=500)
+    await src.next_batch()
+    pending = asyncio.create_task(src.next_batch())
+    await asyncio.sleep(0)
+    src.pause()
+    await asyncio.sleep(0.05)
+    assert not pending.done()
+    src.play()
+    assert (await asyncio.wait_for(pending, 1)).t == 1010

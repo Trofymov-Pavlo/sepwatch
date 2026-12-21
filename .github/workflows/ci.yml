@@ -16,12 +16,12 @@ jobs:
         with:
           enable-cache: true
       - run: uv sync --frozen --extra ml
-      - run: uv run ruff check src tests
-      - run: uv run ruff format --check src tests
-      - run: uv run mypy src
+      - run: uv run --no-sync ruff check src tests
+      - run: uv run --no-sync ruff format --check src tests
+      - run: uv run --no-sync mypy src
       - name: Tests (coverage >= 85% on geo, conflict, alerts)
         run: >
-          uv run pytest -p no:warnings
+          uv run --no-sync pytest -p no:warnings
           --cov=sepwatch.geo --cov=sepwatch.conflict --cov=sepwatch.alerts
           --cov-fail-under=85
 
@@ -40,13 +40,26 @@ jobs:
       - run: npm ci
       - run: npx oxlint src
       - run: npm run build
+      - name: Render the standalone encounter without a server
+        run: |
+          google-chrome --headless --disable-gpu --dump-dom "file://$PWD/../docs/demo.html" > "$RUNNER_TEMP/encounter.html"
+          grep -F 'id="first">AUA4083</b>' "$RUNNER_TEMP/encounter.html"
+          grep -F 'id="horizontal">84,50 NM</dd>' "$RUNNER_TEMP/encounter.html"
 
   docker:
     runs-on: ubuntu-latest
     needs: [backend, web]
     steps:
       - uses: actions/checkout@v4
-      - run: docker compose build
+      - name: Start the default replay and test it through Caddy
+        run: |
+          docker compose up --build --detach --wait --wait-timeout 120
+          curl --retry 8 --retry-connrefused --fail http://localhost:8080/health
+          docker compose exec -T backend /app/.venv/bin/python - < scripts/check_demo.py
+      - if: failure()
+        run: docker compose logs --tail 100
+      - if: always()
+        run: docker compose down
       - name: Validate standalone recording and demo configurations
         env:
           SITE_ADDRESS: demo.example.org

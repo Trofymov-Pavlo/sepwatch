@@ -319,3 +319,23 @@ def test_prometheus_metrics(sim: Path) -> None:
         assert {"track", "predict", "detect", "total"} <= stages
         count = [s for s in families["sepwatch_cycle_seconds"].samples if s.name.endswith("_count")]
         assert count[0].value == 20
+
+
+async def test_paused_seek_with_bundled_models() -> None:
+    root = Path(__file__).resolve().parents[1]
+    src = ReplaySource.from_path(root / "data/sample", speed=1, loop=True)
+    src.pause()
+    pipeline = Pipeline(Settings(predictor="gbm", model_dir=root.parent / "models"), src)
+    frames = pipeline.subscribe()
+    pipeline.start()
+    try:
+        for offset in (1800, 1590):
+            src.seek(src.start_t + offset)
+            snap = await asyncio.wait_for(frames.get(), timeout=10)
+            assert src.paused and snap["t"] == src.start_t + offset
+            assert snap["predictor"] == "gbm"
+            assert any(track["unc"] for track in snap["tracks"])
+            assert any({a["a"], a["b"]} == {"315a33", "405581"} for a in snap["alerts"])
+            assert frames.empty()
+    finally:
+        await pipeline.stop()

@@ -35,3 +35,6 @@ models/**/*.onnx
 
 # Notes personnelles (fiche d entretien, SW-113)
 docs/private/
+
+# Local release archives
+/dist/

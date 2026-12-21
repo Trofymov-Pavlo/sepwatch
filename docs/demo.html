@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="fr">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SepWatch · Analyse d’un croisement</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#08121b;color:#edf4fa;font:16px/1.5 system-ui,sans-serif}
+main{width:min(1060px,94%);margin:3vh auto}
+header,footer,.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header{border-bottom:1px solid #26404f;padding-bottom:14px}
+strong{font-size:22px;letter-spacing:-.7px}strong span,.a{color:#65e8c1}.b{color:#80bbff}
+small,footer,.label{color:#a1bac9;font-size:13px}
+h1{font-size:clamp(23px,3vw,34px);line-height:1.2;letter-spacing:-1px;margin:24px 0 16px}
+section{display:grid;grid-template-columns:1.6fr 1fr;border:1px solid #284353;border-radius:14px;overflow:hidden;background:#101f2c}
+figure{margin:0;background:#091822;position:relative;display:grid;align-content:center}
+svg{width:100%;display:block}
+aside{padding:clamp(17px,3vw,32px);display:flex;flex-direction:column;justify-content:center;gap:14px}
+.label,time,#level{font:600 13px ui-monospace,monospace;letter-spacing:.06em}
+#lead{font-size:clamp(30px,4vw,47px);letter-spacing:-1.6px;font-weight:650;line-height:1.2}
+#note{min-height:4.5em;margin:0;color:#d0dce5}
+dl{margin:0}dl div{display:flex;justify-content:space-between;border-top:1px solid #2b4252;padding:10px 0}
+dt{color:#abc2cf}dd{margin:0;font:600 17px ui-monospace,monospace}
+nav{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:15px 0}
+button{border-radius:8px;border:1px solid #3b5565;background:#142938;color:inherit;padding:10px 13px;font:600 14px system-ui;cursor:pointer}
+button:hover,button:focus-visible{border-color:#65e8c1}
+#play{background:#65e8c1;color:#09221e;min-width:102px}
+input{flex:1 1 180px;accent-color:#65e8c1;cursor:pointer}
+footer{padding-top:12px;border-top:1px solid #26404f}
+@media(max-width:740px){section{grid-template-columns:1fr}#note{min-height:0}aside{gap:9px}main{margin:14px auto}}
+</style>
+<main>
+<header><strong>Sep<span>Watch</span></strong><small>SUISSE &nbsp; / &nbsp; REJEU SYNTHÉTIQUE</small><time id="clock"></time></header>
+<h1>Deux avions à la même altitude</h1>
+<section>
+<figure>
+<svg viewBox="-320 -235 640 470" role="img" aria-label="Vue radar centrée sur le croisement. Les pointillés indiquent les prévisions à deux minutes.">
+<defs><pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse"><path d="M40 0H0V40" stroke="#19303e" fill="none"/></pattern>
+<clipPath id="window"><rect x="-320" y="-235" width="640" height="470"/></clipPath></defs>
+<rect x="-320" y="-235" width="640" height="470" fill="url(#grid)"/>
+<g fill="none" stroke="#294354"><circle r="80"/><circle r="160"/><circle r="240"/><path d="M0 -235V235M-320 0H320"/></g>
+<g id="scene" clip-path="url(#window)"></g>
+<g fill="#b3cad7" font-family="monospace" font-size="15"><text x="-295" y="-204">N ↑</text><text x="-295" y="214" id="scale"></text><text x="294" y="214" text-anchor="end">┄┄ Prévision +2 min</text></g>
+</svg>
+</figure>
+<aside>
+<div class="row"><span id="level"></span><span class="label">LIGHTGBM</span></div>
+<div><div class="label">PERTE DE SÉPARATION</div><div id="lead"></div></div>
+<p id="note"></p>
+<dl><div><dt>Distance horizontale</dt><dd id="horizontal"></dd></div><div><dt>Écart vertical</dt><dd id="vertical"></dd></div></dl>
+<small>Les deux seuils doivent être franchis simultanément, moins de 5 milles nautiques (NM) et moins de 1 000 pieds (ft).</small>
+<div class="row"><b class="a" id="first"></b><b class="b" id="second"></b></div>
+</aside>
+</section>
+<nav aria-label="Rejeu">
+<button id="play">Lecture</button>
+<input id="cursor" type="range" min="0" value="0" aria-label="Instant du rejeu">
+<button id="start">1. Détection</button><button id="short">2. Alerte STCA</button><button id="nearest">3. Distance minimale</button>
+</nav>
+<footer><span>Extrait précalculé · 10 s par mesure · Lecture ×20</span><span>Projet expérimental · Aucun usage opérationnel</span></footer>
+</main>
+<script id="data" type="application/json">[{"time":1796109860,"planes":[{"name":"AUA4083","pos":[38.523,25.389],"heading":305.5,"future":[[32.148,21.082],[25.777,16.779]]},{"name":"EZS7390","pos":[-8.255,-44.976],"heading":170.8,"future":[[-6.897,-37.401],[-5.538,-29.827]]}],"level":"mtcd","horizontal":84.5,"vertical":0,"lead":338},{"time":1796109870,"planes":[{"name":"AUA4083","pos":[37.455,24.659],"heading":305.7,"future":[[31.077,20.345],[24.703,16.033]]},{"name":"EZS7390","pos":[-8.029,-43.705],"heading":170.4,"future":[[-6.649,-36.134],[-5.269,-28.569]]}],"level":"mtcd","horizontal":82.11,"vertical":0,"lead":327},{"time":1796109880,"planes":[{"name":"AUA4083","pos":[36.39,23.945],"heading":305.6,"future":[[30.008,19.615],[23.631,15.289]]},{"name":"EZS7390","pos":[-7.808,-42.407],"heading":170.7,"future":[[-6.447,-34.833],[-5.089,-27.265]]}],"level":"mtcd","horizontal":79.72,"vertical":0,"lead":317},{"time":1796109890,"planes":[{"name":"AUA4083","pos":[35.326,23.232],"heading":305.6,"future":[[28.942,18.942],[22.562,14.655]]},{"name":"EZS7390","pos":[-7.582,-41.18],"heading":170.5,"future":[[-6.21,-33.611],[-4.84,-26.048]]}],"level":"mtcd","horizontal":77.39,"vertical":0,"lead":308},{"time":1796109900,"planes":[{"name":"AUA4083","pos":[34.267,22.497],"heading":305.9,"future":[[27.888,18.205],[21.514,13.914]]},{"name":"EZS7390","pos":[-7.36,-39.913],"heading":170.6,"future":[[-5.981,-32.335],[-4.602,-24.762]]}],"level":"mtcd","horizontal":75.02,"vertical":0,"lead":297},{"time":1796109910,"planes":[{"name":"AUA4083","pos":[33.198,21.785],"heading":305.7,"future":[[26.821,17.462],[20.449,13.14]]},{"name":"EZS7390","pos":[-7.133,-38.643],"heading":170.8,"future":[[-5.76,-31.068],[-4.389,-23.502]]}],"level":"mtcd","horizontal":72.65,"vertical":0,"lead":287},{"time":1796109920,"planes":[{"name":"AUA4083","pos":[32.122,21.075],"heading":305.1,"future":[[25.749,16.778],[19.378,12.486]]},{"name":"EZS7390","pos":[-6.908,-37.388],"heading":170.6,"future":[[-5.539,-29.813],[-4.172,-22.248]]}],"level":"mtcd","horizontal":70.29,"vertical":0,"lead":277},{"time":1796109930,"planes":[{"name":"AUA4083","pos":[31.061,20.354],"heading":305.4,"future":[[24.68,16.036],[18.303,11.723]]},{"name":"EZS7390","pos":[-6.683,-36.123],"heading":170.4,"future":[[-5.306,-28.555],[-3.93,-20.994]]}],"level":"mtcd","horizontal":67.93,"vertical":0,"lead":267},{"time":1796109940,"planes":[{"name":"AUA4083","pos":[29.998,19.634],"heading":305.4,"future":[[23.62,15.317],[17.246,11.003]]},{"name":"EZS7390","pos":[-6.466,-34.853],"heading":170.8,"future":[[-5.105,-27.274],[-3.747,-19.708]]}],"level":"mtcd","horizontal":65.56,"vertical":0,"lead":257},{"time":1796109950,"planes":[{"name":"AUA4083","pos":[28.93,18.913],"heading":305.4,"future":[[22.543,14.635],[16.16,10.36]]},{"name":"EZS7390","pos":[-6.237,-33.59],"heading":171.0,"future":[[-4.876,-26.034],[-3.519,-18.483]]}],"level":"mtcd","horizontal":63.19,"vertical":0,"lead":247},{"time":1796109960,"planes":[{"name":"AUA4083","pos":[27.872,18.189],"heading":305.8,"future":[[21.505,13.884],[15.143,9.581]]},{"name":"EZS7390","pos":[-6.021,-32.319],"heading":171.0,"future":[[-4.651,-24.746],[-3.285,-17.185]]}],"level":"mtcd","horizontal":60.83,"vertical":0,"lead":237},{"time":1796109970,"planes":[{"name":"AUA4083","pos":[26.813,17.473],"heading":305.5,"future":[[20.44,13.15],[14.071,8.829]]},{"name":"EZS7390","pos":[-5.787,-31.059],"heading":170.7,"future":[[-4.432,-23.504],[-3.08,-15.97]]}],"level":"mtcd","horizontal":58.46,"vertical":0,"lead":227},{"time":1796109980,"planes":[{"name":"AUA4083","pos":[25.745,16.75],"heading":305.1,"future":[[19.348,12.463],[12.957,8.18]]},{"name":"EZS7390","pos":[-5.568,-29.794],"heading":170.9,"future":[[-4.23,-22.257],[-2.894,-14.735]]}],"level":"mtcd","horizontal":56.1,"vertical":0,"lead":218},{"time":1796109990,"planes":[{"name":"AUA4083","pos":[24.679,16.032],"heading":305.2,"future":[[18.289,11.732],[11.905,7.437]]},{"name":"EZS7390","pos":[-5.355,-28.524],"heading":171.0,"future":[[-4.023,-20.97],[-2.693,-13.431]]}],"level":"mtcd","horizontal":53.73,"vertical":0,"lead":207},{"time":1796110000,"planes":[{"name":"AUA4083","pos":[23.612,15.315],"heading":305.3,"future":[[17.237,11.002],[10.868,6.693]]},{"name":"EZS7390","pos":[-5.116,-27.269],"heading":170.5,"future":[[-3.744,-19.716],[-2.372,-12.17]]}],"level":"mtcd","horizontal":51.37,"vertical":0,"lead":197},{"time":1796110010,"planes":[{"name":"AUA4083","pos":[22.545,14.598],"heading":305.1,"future":[[16.159,10.311],[9.779,6.028]]},{"name":"EZS7390","pos":[-4.882,-25.995],"heading":170.5,"future":[[-3.54,-18.451],[-2.199,-10.911]]}],"level":"mtcd","horizontal":48.99,"vertical":0,"lead":187},{"time":1796110020,"planes":[{"name":"AUA4083","pos":[21.488,13.873],"heading":305.4,"future":[[15.13,9.556],[8.78,5.244]]},{"name":"EZS7390","pos":[-4.659,-24.737],"heading":170.8,"future":[[-3.33,-17.197],[-2.001,-9.657]]}],"level":"mtcd","horizontal":46.63,"vertical":0,"lead":177},{"time":1796110030,"planes":[{"name":"AUA4083","pos":[20.42,13.158],"heading":305.1,"future":[[14.042,8.857],[7.673,4.561]]},{"name":"EZS7390","pos":[-4.451,-23.481],"heading":171.4,"future":[[-3.113,-15.917],[-1.779,-8.36]]}],"level":"mtcd","horizontal":44.28,"vertical":0,"lead":167},{"time":1796110040,"planes":[{"name":"AUA4083","pos":[19.353,12.44],"heading":305.5,"future":[[12.982,8.127],[6.618,3.818]]},{"name":"EZS7390","pos":[-4.225,-22.21],"heading":170.7,"future":[[-2.851,-14.658],[-1.477,-7.11]]}],"level":"mtcd","horizontal":41.91,"vertical":0,"lead":157},{"time":1796110050,"planes":[{"name":"AUA4083","pos":[18.292,11.726],"heading":305.4,"future":[[11.884,7.437],[5.486,3.153]]},{"name":"EZS7390","pos":[-3.998,-20.951],"heading":170.9,"future":[[-2.656,-13.395],[-1.314,-5.843]]}],"level":"mtcd","horizontal":39.56,"vertical":0,"lead":147},{"time":1796110060,"planes":[{"name":"AUA4083","pos":[17.225,11.006],"heading":305.1,"future":[[10.84,6.712],[4.463,2.423]]},{"name":"EZS7390","pos":[-3.769,-19.677],"heading":170.7,"future":[[-2.396,-12.127],[-1.024,-4.579]]}],"level":"mtcd","horizontal":37.18,"vertical":0,"lead":137},{"time":1796110070,"planes":[{"name":"AUA4083","pos":[16.156,10.29],"heading":304.9,"future":[[9.77,5.995],[3.392,1.706]]},{"name":"EZS7390","pos":[-3.544,-18.42],"heading":170.7,"future":[[-2.192,-10.856],[-0.84,-3.302]]}],"level":"mtcd","horizontal":34.82,"vertical":0,"lead":127},{"time":1796110080,"planes":[{"name":"AUA4083","pos":[15.096,9.568],"heading":305.3,"future":[[8.73,5.256],[2.372,0.949]]},{"name":"EZS7390","pos":[-3.317,-17.152],"heading":170.7,"future":[[-1.981,-9.568],[-0.647,-1.996]]}],"level":"stca","horizontal":32.45,"vertical":0,"lead":117},{"time":1796110090,"planes":[{"name":"AUA4083","pos":[14.032,8.85],"heading":304.9,"future":[[7.641,4.556],[1.257,0.268]]},{"name":"EZS7390","pos":[-3.089,-15.88],"heading":170.7,"future":[[-1.749,-8.291],[-0.412,-0.714]]}],"level":"stca","horizontal":30.08,"vertical":0,"lead":106},{"time":1796110100,"planes":[{"name":"AUA4083","pos":[12.966,8.127],"heading":305.1,"future":[[6.575,3.812],[0.191,-0.498]]},{"name":"EZS7390","pos":[-2.864,-14.621],"heading":170.6,"future":[[-1.525,-7.053],[-0.19,0.5]]}],"level":"stca","horizontal":27.71,"vertical":0,"lead":96},{"time":1796110110,"planes":[{"name":"AUA4083","pos":[11.893,7.409],"heading":305.6,"future":[[5.516,3.088],[-0.853,-1.228]]},{"name":"EZS7390","pos":[-2.644,-13.359],"heading":170.7,"future":[[-1.302,-5.774],[0.04,1.802]]}],"level":"stca","horizontal":25.35,"vertical":0,"lead":86},{"time":1796110120,"planes":[{"name":"AUA4083","pos":[10.832,6.684],"heading":305.4,"future":[[4.447,2.388],[-1.93,-1.905]]},{"name":"EZS7390","pos":[-2.411,-12.096],"heading":170.7,"future":[[-1.043,-4.533],[0.323,3.021]]}],"level":"stca","horizontal":22.98,"vertical":0,"lead":76},{"time":1796110130,"planes":[{"name":"AUA4083","pos":[9.772,5.979],"heading":305.1,"future":[[3.383,1.691],[-2.999,-2.592]]},{"name":"EZS7390","pos":[-2.194,-10.829],"heading":170.8,"future":[[-0.826,-3.254],[0.54,4.314]]}],"level":"stca","horizontal":20.63,"vertical":0,"lead":66},{"time":1796110140,"planes":[{"name":"AUA4083","pos":[8.71,5.259],"heading":305.0,"future":[[2.314,0.974],[-4.073,-3.306]]},{"name":"EZS7390","pos":[-1.969,-9.566],"heading":170.8,"future":[[-0.615,-1.995],[0.738,5.569]]}],"level":"stca","horizontal":18.27,"vertical":0,"lead":56},{"time":1796110150,"planes":[{"name":"AUA4083","pos":[7.647,4.526],"heading":305.2,"future":[[1.29,0.203],[-5.059,-4.116]]},{"name":"EZS7390","pos":[-1.743,-8.301],"heading":170.7,"future":[[-0.396,-0.704],[0.951,6.887]]}],"level":"stca","horizontal":15.9,"vertical":0,"lead":46},{"time":1796110160,"planes":[{"name":"AUA4083","pos":[6.585,3.813],"heading":305.1,"future":[[0.195,-0.509],[-6.188,-4.825]]},{"name":"EZS7390","pos":[-1.514,-7.046],"heading":170.3,"future":[[-0.138,0.517],[1.24,8.072]]}],"level":"stca","horizontal":13.55,"vertical":0,"lead":36},{"time":1796110170,"planes":[{"name":"AUA4083","pos":[5.519,3.092],"heading":305.5,"future":[[-0.875,-1.241],[-7.259,-5.57]]},{"name":"EZS7390","pos":[-1.286,-5.772],"heading":170.8,"future":[[0.063,1.81],[1.411,9.387]]}],"level":"stca","horizontal":11.17,"vertical":0,"lead":26},{"time":1796110180,"planes":[{"name":"AUA4083","pos":[4.448,2.391],"heading":304.6,"future":[[-1.928,-1.91],[-8.296,-6.207]]},{"name":"EZS7390","pos":[-1.077,-4.511],"heading":171.3,"future":[[0.268,3.068],[1.609,10.641]]}],"level":"stca","horizontal":8.84,"vertical":0,"lead":16},{"time":1796110190,"planes":[{"name":"AUA4083","pos":[3.385,1.667],"heading":304.8,"future":[[-3.005,-2.631],[-9.388,-6.922]]},{"name":"EZS7390","pos":[-0.858,-3.25],"heading":171.2,"future":[[0.505,4.301],[1.864,11.845]]}],"level":"stca","horizontal":6.49,"vertical":0,"lead":6},{"time":1796110200,"planes":[{"name":"AUA4083","pos":[2.325,0.942],"heading":305.1,"future":[[-4.04,-3.37],[-10.397,-7.678]]},{"name":"EZS7390","pos":[-0.631,-1.993],"heading":170.6,"future":[[0.748,5.567],[2.126,13.121]]}],"level":"stca","horizontal":4.17,"vertical":0,"lead":0},{"time":1796110210,"planes":[{"name":"AUA4083","pos":[1.257,0.213],"heading":304.8,"future":[[-5.147,-4.071],[-11.543,-8.351]]},{"name":"EZS7390","pos":[-0.399,-0.688],"heading":170.9,"future":[[0.948,6.915],[2.293,14.511]]}],"level":"stca","horizontal":1.89,"vertical":0,"lead":0},{"time":1796110220,"planes":[{"name":"AUA4083","pos":[0.196,-0.496],"heading":304.9,"future":[[-6.192,-4.793],[-12.572,-9.085]]},{"name":"EZS7390","pos":[-0.178,0.54],"heading":170.7,"future":[[1.179,8.099],[2.535,15.651]]}],"level":"stca","horizontal":1.1,"vertical":0,"lead":0},{"time":1796110230,"planes":[{"name":"AUA4083","pos":[-0.869,-1.208],"heading":305.0,"future":[[-7.263,-5.534],[-13.647,-9.854]]},{"name":"EZS7390","pos":[0.043,1.806],"heading":171.2,"future":[[1.413,9.38],[2.779,16.947]]}],"level":"stca","horizontal":3.15,"vertical":0,"lead":0}]</script>
+<script>
+const el = id => document.getElementById(id)
+const frames = JSON.parse(el('data').textContent)
+const slider = el('cursor')
+slider.max = frames.length - 1
+const colors = ['#65e8c1','#80bbff']
+const closest = frames.reduce((best,f,i) => f.horizontal < frames[best].horizontal ? i : best, 0)
+let timer
+function draw(index) {
+  slider.value = index
+  const f = frames[index]
+  const urgent = f.level === 'stca'
+  const lost = f.horizontal < 5 && f.vertical < 1000
+  el('clock').textContent = new Date(f.time*1000).toISOString().slice(11,19)+' UTC'
+  el('level').textContent = urgent ? 'STCA · COURT TERME' : 'MTCD · MOYEN TERME'
+  el('level').style.color = urgent ? '#ff8078' : '#ffc067'
+  el('lead').textContent = lost ? 'En cours' : 'Dans '+Math.floor(f.lead/60)+' min '+String(f.lead%60).padStart(2,'0')+' s'
+  el('note').textContent = lost ? 'Les deux seuils sont franchis. Le minimum observé sur les mesures du rejeu est de '+frames[closest].horizontal.toLocaleString('fr')+' NM.' :
+    urgent ? 'Le délai prévu est passé sous deux minutes. Le cercle rouge représente le seuil de 5 NM autour du premier avion.' :
+    'Les trajectoires convergent. Le modèle prévoit un passage sous les seuils dans moins de dix minutes.'
+  el('horizontal').textContent = f.horizontal.toFixed(2).replace('.',',')+' NM'
+  el('vertical').textContent = f.vertical+' ft'
+  const scale = urgent ? 10 : 4
+  el('scale').textContent = 'Anneaux de '+80/scale+' NM'
+  const xy = pair => pair.map(v => v*scale).join(' ')
+  const [a,b] = f.planes.map(p=>p.pos)
+  const scene = ['<path d="M'+xy(a)+' L'+xy(b)+'" stroke="#a8bfce" stroke-dasharray="2 5"/>']
+  if (urgent) scene.push('<circle transform="translate('+xy(a)+')" r="50" stroke="#ff8078" fill="#ff807815"/>')
+  f.planes.forEach((plane,k)=>{
+    el(k ? 'second':'first').textContent = plane.name
+    const trail = frames.slice(0,index+1).map(s=>xy(s.planes[k].pos)).join(' ')
+    const prediction = [plane.pos,...plane.future].map(xy).join(' ')
+    const color = colors[k]
+    scene.push(`<g stroke="${color}" fill="none" stroke-width="2">
+      <polyline points="${trail}" opacity=".6"/><polyline points="${prediction}" stroke-dasharray="6 5"/>
+      <g transform="translate(${xy(plane.pos)})" fill="${color}" stroke="none">
+      <path transform="rotate(${plane.heading})" d="M0 -13L8 10L0 6L-8 10Z"/>
+      <text x="${k?-15:15}" y="${k?-16:24}" text-anchor="${k?'end':'start'}" font-family="monospace" font-size="16"></text></g></g>`)
+  })
+  el('scene').innerHTML = scene.join('')
+  el('scene').querySelectorAll('text').forEach((label,i)=>label.textContent=f.planes[i].name)
+}
+function stop(){
+  clearInterval(timer)
+  timer = undefined
+  el('play').textContent='Lecture'
+}
+function jump(i){stop(); draw(i)}
+el('start').onclick=()=>jump(0)
+el('short').onclick=()=>jump(frames.findIndex(f=>f.level==='stca'))
+el('nearest').onclick=()=>jump(closest)
+slider.oninput=()=>jump(Number(slider.value))
+el('play').onclick=()=>{
+  if(timer) return stop()
+  if(Number(slider.value)===frames.length-1) draw(0)
+  el('play').textContent='Pause'
+  timer=setInterval(()=>{
+    draw(Number(slider.value)+1)
+    if(Number(slider.value)===frames.length-1) stop()
+  },500)
+}
+draw(0)
+</script>
+</html>
